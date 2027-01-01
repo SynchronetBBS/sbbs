@@ -5,6 +5,37 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+2.39     2027-01-01   New look for the RIP interface, inspired by
+                      BeOS/Haiku: A toolbar with clickable buttons, check
+                      boxes & a scrollbar for the file list, a pane for
+                      extended descriptions, and windows for file
+                      information, editing, moving, the batch queue, and
+                      help. The RIP interface is now in a separate file,
+                      ddfilelister_rip.js. New theme setting:
+                      headerRIPHeight (the height of a custom .rip header).
+                      Fixes & updates for all user interfaces:
+                      - Edit: The date is now saved (it's the upload date).
+                        Pressing Enter at the time prompts no longer changes
+                        the time, tags can be cleared, and an error is shown
+                        if saving fails or the new filename is in use.
+                      - Move: No longer overwrites a file with the same name
+                        in the other directory, puts the file back if it
+                        can't be added there, and no longer stops with an
+                        error for a library without directories.
+                      - Batch download: The queue totals no longer count the
+                        last file twice, and a failure to add a file is now
+                        reported.
+                      - Toggling extended descriptions no longer searches
+                        again when listing search results, and the column
+                        header is updated.
+                      - ANSI colors in descriptions are now displayed,
+                        rather than codes such as [0;31m.
+                      - When Synchronet passes a filespec, only files
+                        matching it are listed.
+                      - Traditional UI: The list is updated after editing,
+                        moving, or deleting files.
+                      - The directory/library/all prompts accept Enter for
+                        the default (All) & Q to quit.
 2.38     2026-12-02   Normalizes line endings in file descriptions to prevent
                       issues with displaying the message list.
 2.37     2026-11-25   Description search uses the new bool_search() function if
