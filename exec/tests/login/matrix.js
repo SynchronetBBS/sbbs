@@ -297,6 +297,14 @@ check("checkbox: not when its label is blank", fast({ options: { form_fast: "" }
 [CON_TAB, CON_DOWNARROW].forEach(function (key) {
 	check("checkbox: moved to and checked", fast({ passwords: [key], box_keys: [" ", "\r"] }).logins, ["!Good"]);
 });
+var fast_hint = "Check or use '!alias' to logon fast";
+function count(r, str) { return r.messages.join("").split(str).length - 1; }
+r = fast({ passwords: [CON_TAB], box_keys: [" ", "\r"] });
+check("checkbox: its hint, then the form's again", [count(r, fast_hint), count(r, "Leave blank")], [1, 2]);
+r = fast({ passwords: [CON_TAB], box_keys: [" ", "\r"], options: { form_fast_hint: "" } });
+check("checkbox: no hint of its own", [count(r, fast_hint), count(r, "Leave blank")], [0, 1]);
+r = fast({});
+check("checkbox: its hint, not when skipped", [count(r, fast_hint), count(r, "Leave blank")], [0, 1]);
 check("checkbox: an unsupported key is ignored", fast({ passwords: [CON_TAB], box_keys: ["\x1b", " ", "\r"], sequence: "[11~" }).logins, ["!Good"]);
 [{ names: [CON_ESC, "Good"] }, { names: ["Bad", "Good"], passwords: [CON_ESC] }
 	, { names: ["Bad", "Good"], passwords: [CON_TAB], box_keys: ["\x1b"] }].forEach(function (opts) {

@@ -75,6 +75,7 @@ function load_options()
 		form_login: "Login:",
 		form_password: "Password:",
 		form_fast: "Fast logon",
+		form_fast_hint: "Check or use '!alias' to logon fast",
 		form_hint: "Leave blank to return to the menu",
 		form_field_attr: "HW0",
 		form_error_attr: "HR",
@@ -114,6 +115,7 @@ var retry = null;	// the name and error message to show in the login form again
 var fast_logon = false;	// the login form's checkbox is checked
 var erased = false;	// part of the background, by editing a field of the form
 var menu_box = null;	// the size and row of the menu on the screen, see form_covers_menu()
+var message_shown = false;	// an error message, where the form's hint would be
 var over_menu = null;	// the form is to be drawn over the menu: see form_covers_menu()
 var placing_form = false;	// not the menu: see placement()
 var org_palette = null;	// the caller's own colors: see set_palette()
@@ -1239,8 +1241,8 @@ function needs_password(name)
 }
 
 // Returns the password entered in its field, false to quit the form (Esc or
-// Ctrl-C) or null to go back to the login ID: up-arrow, or left-arrow from the start of the field. Down-arrow and Tab
-// go to the checkbox, if there is one
+// Ctrl-C) or null to go back to the login ID: up-arrow, or left-arrow from the
+// start of the field. Down-arrow and Tab go to the checkbox, if there is one
 function get_password(form)
 {
 	var str = "";
@@ -1269,7 +1271,11 @@ function get_password(form)
 		}
 		if(!form.fast || !(status & (CON_DOWNARROW | CON_TAB)))
 			break;
-		switch(choose_checkbox(form)) {
+		change_form_hint(form, options.form_fast_hint);
+		var next = choose_checkbox(form);
+		if(next != "quit")
+			change_form_hint(form, options.form_hint);
+		switch(next) {
 			case "quit":
 				return false;
 			case "login":
@@ -1320,14 +1326,35 @@ function login_in_form(name, form, password)
 // 'message': there's an error message in the hint's place, below the form
 function show_form_hint(message)
 {
-	if(!options.form_hint || (message && !hint_row()))
-		return;
-	var hint = attr_option(options.hint_attr) + options.form_hint + "\x01n";
+	message_shown = !!message && !hint_row();
+	if(options.form_hint && !message_shown)
+		display_form_hint(options.form_hint);
+}
+
+function display_form_hint(text)
+{
+	var width = text_width(text);
+	// (as wide as the hint that it replaces, or that will replace it)
+	if(form_has_checkbox() && options.form_fast_hint) {
+		var spaces = Math.max(text_width(options.form_hint), text_width(options.form_fast_hint)) - width;
+		text = format("%*s", Math.floor(spaces / 2), "") + text + format("%*s", Math.ceil(spaces / 2), "");
+		width += spaces;
+	}
+	text = attr_option(options.hint_attr) + text + "\x01n";
 	if(hint_row()) {	// (the last row: no line break after it)
-		console.gotoxy(indent(text_width(options.form_hint)) + 1, hint_row());
-		console.print(hint);
+		console.gotoxy(indent(width) + 1, hint_row());
+		console.print(text);
 	} else
-		show_line(hint);
+		show_line(text);
+}
+
+// Replace the hint, unless there's an error message in its place
+function change_form_hint(form, text)
+{
+	if(!options.form_fast_hint || message_shown)
+		return;
+	console.gotoxy(1, form.below);
+	display_form_hint(text);
 }
 
 // Editing a field may have cleared the rest of its line (an image, which may
