@@ -2053,9 +2053,16 @@
   keys, text, hints and access requirements, the colors and the box are set in
   `modopts.ini` `[matrix]`, as are items of your own; a display file
   (`text/menu/matrix.*`; `matrixexample.msg` is a start) can replace the whole
-  menu. The login ID and password are entered in a box too (`form = false` for
-  the usual prompts). To use it, set SCFG->System->Loadable Modules->Login to
-  `matrix`
+  menu, and a picture (`background`: a `.sixel` image where supported, or a
+  `.bin`, `.ans` or `.msg` file) can be displayed behind it and the login
+  box. They can be placed in any corner (`align`, `row`, `margin`), within the
+  first 80 columns of a wider screen (`cols80`), with their hints on a row of
+  your choice (`hint_row`) and the terminal's colors adjusted to match the
+  picture (`palette`), and can fade in and out (`fade_in`, `fade_out`), with
+  background music or sounds (`music`) on terminals that can play them. The
+  login ID and password are entered in a box too (`form = false` for the
+  usual prompts). To use it, set
+  SCFG->System->Loadable Modules->Login to `matrix`
 - The Baja FTP client (`ftp.src`/`ftp.bin`) has been ported to JavaScript
   as `ftpclient.js` (the new name avoids shadowing the `load/ftp.js`
   library for scripts that `require('ftp.js')`); sysops with an external
