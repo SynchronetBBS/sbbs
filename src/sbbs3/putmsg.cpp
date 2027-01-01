@@ -524,9 +524,11 @@ static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const 
 	size_t plen = pattern == nullptr ? 0 : strlen(pattern);
 	size_t label_cols = label.width == 0 ? 0 : label.width + 2 + strlen(label.ends);
 	size_t label_pos = label.margin;
-	if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::CENTER)
-		label_pos = (run - label_cols) / 2;
-	else if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::RIGHT)
+	if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::CENTER) {
+		// of the whole line: the two corners may not be as wide as each other
+		size_t pos = (width - label_cols) / 2;
+		label_pos = pos > strlen(left) ? MIN(pos - strlen(left), run - label_cols) : 0;
+	} else if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::RIGHT)
 		label_pos = run - label_cols - label.margin;
 	for (size_t i = 0; i < run; ++i) {
 		if (label_cols > 0 && i == label_pos) {
