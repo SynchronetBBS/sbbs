@@ -34,12 +34,15 @@ char ** sbbs_t::getstrvar(csi_t *bin, uint32_t name)
 	switch (name) {
 		case 0:
 			return (char **)&(bin->str);
-		case 0xaba712e4: // _AUTO_LOGIN_NAME
+		case 0xaba712e4: { // _AUTO_LOGIN_NAME
 			// Baja string operations can modify their operands. Refresh a private
 			// copy on each read so they never change the authenticated identity.
 			free(bin->auto_login_name);
-			bin->auto_login_name = strdup(pending_login.alias);
+			char id[LEN_ALIAS + 2];
+			SAFEPRINTF2(id, "%s%s", pending_login.number && (sys_status & SS_FASTLOGON) ? "!" : "", pending_login.alias);
+			bin->auto_login_name = strdup(id);
 			return &bin->auto_login_name;
+		}
 		case 0x490873f1:
 			sysvar_p[sysvar_pi] = (char*)useron.alias;
 			break;

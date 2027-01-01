@@ -38,6 +38,11 @@ const char* sbbs_t::parse_login(const char* str)
 	return str;
 }
 
+bool sbbs_t::login_requires_sys_pass()
+{
+	return user_is_sysop(&useron) && (cfg.sys_misc & SM_SYSPASSLOGIN) && (cfg.sys_misc & SM_R_SYSOP);
+}
+
 // -----------------------------------------------------------
 // Interactive user login, called from Baja or JS login module
 // -----------------------------------------------------------
@@ -108,8 +113,7 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 	const bool needs_password = useron.pass[0] || user_is_sysop(&useron);
 	if (authenticated.number && authenticated.number == useron.number && !user_pw
 	    && !stricmp(username, authenticated.alias) && !stricmp(username, useron.alias)) {
-		// The transport already handled authentication, including any system
-		// password. Simulate input without revealing the password or its length.
+		// Simulate entry of the user password without revealing it or its length.
 		end_login_pause();
 		if (pw_prompt && needs_password) {
 			bputs(pw_prompt);
@@ -149,12 +153,13 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 			useron.misc = useron_misc;
 			return LOGIC_FALSE;
 		}
-		if (user_is_sysop(&useron) && (cfg.sys_misc & SM_SYSPASSLOGIN) && (cfg.sys_misc & SM_R_SYSOP) && !chksyspass(sys_pw)) {
-			bputs(text[InvalidLogon]);
-			useron.number = 0;
-			useron.misc = useron_misc;
-			return LOGIC_FALSE;
-		}
+	}
+
+	if (login_requires_sys_pass() && !chksyspass(sys_pw)) {
+		bputs(text[InvalidLogon]);
+		useron.number = 0;
+		useron.misc = useron_misc;
+		return LOGIC_FALSE;
 	}
 
 	register_login();

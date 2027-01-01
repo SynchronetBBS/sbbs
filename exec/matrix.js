@@ -1090,7 +1090,7 @@ function logged_in()
 function login()
 {
 	var str;
-	var supplied_name = bbs.pending_login ? bbs.pending_login.alias : bbs.rlogin_name;
+	var supplied_name = supplied_login_name();
 
 	if(form_usable())
 		return form_login(supplied_name);
@@ -1379,9 +1379,11 @@ function login_in_form(name, form, password)
 
 	bbs.replace_text("UnknownUser", "");
 	bbs.replace_text("InvalidLogon", "");
-	// (asked of a sysop, on the line after the password: go below the form)
+	// A typed password already moved the cursor down. For a simulated
+	// password, bbs.login() will do so before asking for the system password.
+	var prompt_row = row + (password === undefined && bbs.pending_login ? 1 : 0);
 	bbs.replace_text("SystemPassword", "\x01n"
-		+ new Array(Math.max(0, form.below - row - 1) + 1).join("\r\n") + "\x01J" + bbs.text("SystemPassword"));
+		+ new Array(Math.max(0, form.below - prompt_row - 1) + 1).join("\r\n") + "\x01J" + bbs.text("SystemPassword"));
 	try {
 		if(bbs.login(name, "", password))
 			return true;
