@@ -200,6 +200,13 @@ bool sbbs_t::answer()
 		llprintf("@*", "Identity: %s", client_ident);
 	}
 
+	// Full logins check the system password in login(), after the user password.
+	bool full_login = false;
+	auto allow_full_login = [this]() {
+		return !term_output_disabled && useron.number
+		    && !(sys_status & SS_QWKLOGON) && !(useron.rest & UREST_QWK_NODE);
+	};
+
 	if (transport == term_transport::rlogin) {
 		if (incom(1000) == 0) {
 			for (i = 0; i < (int)sizeof(str) - 1; i++) {
@@ -255,6 +262,8 @@ bool sbbs_t::answer()
 				}
 			}
 			if (useron.number) {
+				full_login = (startup->options & BBS_OPT_RLOGIN_FULL_LOGIN)
+				    && strncmp(terminal, "xtrn=", 5) != 0 && allow_full_login();
 				SAFEPRINTF(path, "%srlogin.cfg", cfg.ctrl_dir);
 				if (!findstr(client.addr, path)) {
 					SAFECOPY(tmp, rlogin_pass);
@@ -275,7 +284,7 @@ bool sbbs_t::answer()
 							console &= ~CON_PASSWORD;
 						}
 						else {
-							if (user_is_sysop(&useron) && (cfg.sys_misc & SM_SYSPASSLOGIN) && (cfg.sys_misc & SM_R_SYSOP)) {
+							if (!full_login && login_requires_sys_pass()) {
 								rioctl(IOFI);       /* flush input buffer */
 								if (!chksyspass())
 									bputs(text[InvalidLogon]);
@@ -377,26 +386,19 @@ bool sbbs_t::answer()
 			max_socket_inactivity = startup->max_sftp_inactivity;
 		}
 		ssh_io_ready = true;
-		if (!term_output_disabled) {
-			if (user_is_sysop(&useron) && (cfg.sys_misc & SM_SYSPASSLOGIN) && (cfg.sys_misc & SM_R_SYSOP)) {
-				rioctl(IOFI);       /* flush input buffer */
-				if (!chksyspass()) {
-					bputs(text[InvalidLogon]);
-					hangup();
-					useron.number = 0;
-					return false;
-				}
+		full_login = (startup->options & BBS_OPT_SSH_FULL_LOGIN) && allow_full_login();
+		if (full_login)
+			bputs(ssh_banner.c_str());
+		else if (!term_output_disabled && login_requires_sys_pass()) {
+			rioctl(IOFI);       /* flush input buffer */
+			if (!chksyspass()) {
+				bputs(text[InvalidLogon]);
+				hangup();
+				useron.number = 0;
+				return false;
 			}
 		}
 	}
-
-	const bool full_login = !term_output_disabled && useron.number
-	    && !(sys_status & (SS_QWKLOGON | SS_FASTLOGON)) && !(useron.rest & UREST_QWK_NODE)
-	    && ((transport == term_transport::ssh && (startup->options & BBS_OPT_SSH_FULL_LOGIN))
-	        || (rlogin_auto_login && (startup->options & BBS_OPT_RLOGIN_FULL_LOGIN)
-	            && strncmp(terminal, "xtrn=", 5) != 0));
-	if (full_login && transport == term_transport::ssh)
-		bputs(ssh_banner.c_str());
 
 	/* Detect terminal type */
 	if (!term_output_disabled) {
