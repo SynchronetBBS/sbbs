@@ -885,6 +885,7 @@
 - Fix: log-off now clears the shared Guest account's e-mail address and
   location (as it already did the name), so a Guest's answers are no longer
   shown for later Guests who skip or aren't asked those questions
+- Guest logons no longer get the birthday greeting or run birthday events
 - Fix: a new user (or a user whose password expired) who chose to enter a
   different password couldn't change their mind; an empty answer now keeps
   the generated password, and an empty answer at the password verification
