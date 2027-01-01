@@ -10145,6 +10145,15 @@
      "type": "array"
     },
     {
+     "name": "box_styles",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Array of the names of the box styles that `@BOX:RANDOM@` chooses from, for an `@BOX:style@` code or `putmsg_boxed()`",
+     "type": "array"
+    },
+    {
      "name": "uselect_items",
      "readonly": true,
      "enumerable": true,

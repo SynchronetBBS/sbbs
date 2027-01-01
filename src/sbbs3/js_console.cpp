@@ -732,6 +732,9 @@ static jsSyncPropertySpec js_console_doc_properties[] = {
 /*		 name,				tinyid,	flags,					ver	*/
 	{   "color_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31011
 	    , JSDOCSTR("Array of text colors (in IBM CGA attribute format), as configured in the `attr.ini` file") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "box_styles",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32200
+	    , JSDOCSTR("Array of the names of the box styles that `@BOX:RANDOM@` chooses from, for an `@BOX:style@` "
+		    "code or `putmsg_boxed()`") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	{   "uselect_items",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32101
 	    , JSDOCSTR("Array of items (each with a `name` and `num` property) enqueued via the `uselect()` "
 	               "method for user selection") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
@@ -4322,8 +4325,23 @@ JSObject* js_CreateConsoleObject(JSContext* cx, JSObject* parent)
 			return NULL;
 	}
 
-	// Array to enable uselect loadable module functionality
 	JSObject* array;
+	if ((array = JS_NewArrayObject(cx, 0, NULL)) == NULL)
+		return NULL;
+	if (!JS_DefineProperty(cx, obj, "box_styles", OBJECT_TO_JSVAL(array)
+	                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+		return NULL;
+	const char* style;
+	for (int i = 0; (style = sbbs_t::box_style_name(i)) != nullptr; i++) {
+		JSString* js_str = JS_NewStringCopyZ(cx, style);
+		if (js_str == NULL)
+			return NULL;
+		jsval     val = STRING_TO_JSVAL(js_str);
+		if (!JS_SetElement(cx, array, i, &val))
+			return NULL;
+	}
+
+	// Array to enable uselect loadable module functionality
 	if ((array = JS_NewArrayObject(cx, 0, NULL)) == NULL)
 		return NULL;
 	if (!JS_DefineProperty(cx, obj, "uselect_items", OBJECT_TO_JSVAL(array)

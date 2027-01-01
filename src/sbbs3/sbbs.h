@@ -751,6 +751,7 @@ public:
 	                     , const putmsg_box_labels* labels = NULL, bool full = false);
 	static bool box_label_ends(const char* str, char ends[3]);
 	static int box_style_index(const char* name, size_t len = SIZE_MAX);
+	static const char* box_style_name(int index);
 	static int box_alignment(const char* word);
 	char	putmsgfrag(const char* str, int& mode, unsigned org_cols = 0, JSObject* obj = NULL);
 	size_t	widest_line(const char* str, int mode);

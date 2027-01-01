@@ -2489,6 +2489,8 @@
   `console.show_hint()`, a `hint` property of `console.bars` items, and a
   hint argument to `MenuBar.item()` (placed by `MenuBar.hint_align` and
   `hint_attr`), for lightbar hints
+- New `console.box_styles`: the names of the `@BOX@` styles that `RANDOM`
+  chooses from
 - New `console.mouse_detected`: the terminal's reply at logon about mouse
   reporting support (`1` yes, `0` no, `-1` no reply)
 - New `console.login_mouse`: set to `false` to not use the mouse until the

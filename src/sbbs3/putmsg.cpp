@@ -385,6 +385,12 @@ int sbbs_t::box_style_index(const char* name, size_t len)
 	return -1;
 }
 
+// The name of a style that @BOX:RANDOM@ chooses from, or nullptr if there's no such index
+const char* sbbs_t::box_style_name(int index)
+{
+	return (index >= 0 && index < box_random_styles()) ? box_styles[index].name : nullptr;
+}
+
 // The length of the box code (#1507) at 'p', or 0 if there isn't one there:
 // @BOX@, @BOX:style@, @BOX:style:padding@, @BOX::padding@ or @BOX:OFF@; a custom pattern
 // style may give its characters (C escapes allowed, empty for the default) before the padding:
