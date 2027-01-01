@@ -9,6 +9,14 @@
 require("sbbsdefs.js", "SYS_CLOSED");
 require("userdefs.js", "USER_DELETED");
 
+// Restore the fast logon prefix for the login prompt and bbs.login().
+function supplied_login_name()
+{
+	if(!bbs.pending_login)
+		return bbs.rlogin_name;
+	return (bbs.sys_status & SS_FASTLOGON ? "!" : "") + bbs.pending_login.alias;
+}
+
 // Disconnect an idle caller sooner when they have the last available node
 function limit_last_node_inactivity()
 {
