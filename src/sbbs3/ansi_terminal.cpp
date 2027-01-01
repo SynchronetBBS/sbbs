@@ -1319,10 +1319,12 @@ bool ANSI_Terminal::parse_input_sequence(char& ch, int mode) {
 		ansi.parse(ESC);
 		bool done = false;
 		unsigned timeouts = 0;
+		const int esc_exit = K_LEFTEXIT | K_TAB; // Esc ends the input: see getstr()
+		const bool slow = (mode & K_GETSTR) && (mode & esc_exit) != esc_exit;
 		while (!done) {
 			int rc = sbbs->kbincom(100);
 			if (rc == NOINP) {	// Timed out
-				if (++timeouts >= ((ansi.current_state() < ansiState_csi && !(mode & K_GETSTR)) ? 10U : 30U))
+				if (++timeouts >= ((ansi.current_state() < ansiState_csi && !slow) ? 10U : 30U))
 					break;
 			}
 			else if (rc & (~0xff)) {

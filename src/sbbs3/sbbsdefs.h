@@ -552,6 +552,8 @@ typedef enum {                       // Values for xtrn_t.event
 #define CON_MOUSE_CLK_PASSTHRU  (1 << 24) // Pass-through unhandled mouse button-click reports
 #define CON_MOUSE_REL_PASSTHRU  (1 << 25) // Pass-through unhandled mouse button-release reports
 #define CON_MOUSE_SCROLL        (1 << 26) // Mouse-reports enabled for non-hotspots (e.g. scroll-wheel)
+#define CON_TAB                 (1 << 27) // Tab hit, exiting from getstr()
+#define CON_ESC                 (1 << 28) // Esc hit, exiting from getstr(K_LEFTEXIT | K_TAB)
 #define CON_CR_CLREOL           (1U << 31)// outchar('\r') clears to end-of-line first
 
 // Number of milliseconds

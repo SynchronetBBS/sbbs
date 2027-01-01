@@ -16,6 +16,7 @@
 "use strict";
 
 load("sbbsdefs.js");
+require("key_defs.js", "KEY_UP");
 require("attr_option.js", "attr_option");
 if(typeof handle_failed_login != "function")
 	load("login_lib.js");
@@ -73,6 +74,7 @@ function load_options()
 		form_menu: "matrixlogin",
 		form_login: "Login:",
 		form_password: "Password:",
+		form_fast: "Fast logon",
 		form_hint: "Leave blank to return to the menu",
 		form_field_attr: "HW0",
 		form_error_attr: "HR",
@@ -91,6 +93,9 @@ function load_options()
 	}
 	for(i in matrix_opts)
 		result[i] = matrix_opts[i];
+	// (see logon.js)
+	if((load("modopts.js", "logon") || {}).fast_logon !== true)
+		result.form_fast = "";
 	// Callers' scripts that wait for a prompt then send a name: any key that's
 	// typed starts the name
 	if(result.hotkeys === undefined)
@@ -106,9 +111,10 @@ var bar;
 var items = [];	// those on the menu, see available_items()
 var typed_name = "";	// the key that began a name typed at the menu
 var retry = null;	// the name and error message to show in the login form again
+var fast_logon = false;	// the login form's checkbox is checked
 var erased = false;	// part of the background, by editing a field of the form
 var menu_box = null;	// the size and row of the menu on the screen, see form_covers_menu()
-var over_menu = false;	// the form is to be drawn over the menu
+var over_menu = null;	// the form is to be drawn over the menu: see form_covers_menu()
 var placing_form = false;	// not the menu: see placement()
 var org_palette = null;	// the caller's own colors: see set_palette()
 var palette_set = false;	// the colors are the "palette" option's now
@@ -904,15 +910,16 @@ function create_bar()
 	return menubar;
 }
 
-// Will the login form be displayed over all of the menu (but its hint)? Then
-// the screen needn't be cleared, nor a background image sent again
+// Will the login form be displayed over the menu (but its hint)? Then the
+// screen needn't be cleared, nor a background image sent again. Returns the rows
+// of the menu that are to be erased, as the form isn't as tall, or null if not
 function form_covers_menu(item)
 {
 	if(!menu_box || item.action !== login || item.menu || item.exec || item.eval
 		|| options.clear === false || options.footer || !bar.usable() || !form_usable()
 		|| form_background() != options.background
 		|| (options.form_menu && bbs.menu_exists(options.form_menu)))
-		return false;
+		return null;
 	// (a long title, or corners, can make the menu's box wider than its items)
 	var menu_width = Math.max(menu_box.width, text_width(box_title()) + 10);
 	var menu_left = indent(menu_width);
@@ -922,19 +929,45 @@ function form_covers_menu(item)
 	var left = indent(width);
 	var row = parseInt(placement("row"), 10) || 0;
 	if(row < 0)
-		row = bottom_row(FORM_ROWS);
+		row = bottom_row(form_rows());
 	else if(row == menu_row)	// (0: below the header, as the menu is)
 		row = menu_box.row;
 	placing_form = false;
-	return left <= menu_left && left + width >= menu_left + menu_width
-		&& row > 0 && row <= menu_box.row && row + 6 >= menu_box.row + menu_box.height;
+	if(left > menu_left || left + width < menu_left + menu_width || row < 1)
+		return null;
+	var end = row + form_rows() - 2;
+	var menu_end = menu_box.row + menu_box.height;
+	if(row <= menu_box.row && end >= menu_end)
+		return [];
+	// (part of an image can't be displayed again)
+	var background = backgrounds[options.background];
+	if(row < menu_box.row || end > menu_end || (background && !background.graphic))
+		return null;
+	var rows = [];
+	for(var i = menu_box.row; i < menu_end; i++) {
+		if(i < row || i >= end)
+			rows.push(i);
+	}
+	return rows;
+}
+
+function erase_rows(rows)
+{
+	if(backgrounds[options.background])
+		show_background(options.background, rows);
+	else
+		rows.forEach(function (row) {
+			console.attributes = LIGHTGRAY;
+			console.gotoxy(1, row);
+			console.cleartoeol();
+		});
 }
 
 function erase_hint()
 {
 	if(!options.hints)
 		return;
-	console.print("\x01n");
+	console.attributes = LIGHTGRAY;
 	console.gotoxy(indent(hint_width()) + 1, hint_row() || menu_box.row + menu_box.height);
 	console.print(format("%*s", hint_width(), ""));
 }
@@ -1025,9 +1058,17 @@ function form_usable()
 	return options.form !== false && !options.legacy_prompts && !!console.can_move;
 }
 
-// The form's box is 6 rows, with the line below it and the row that the cursor
-// is left on
-var FORM_ROWS = 8;
+// The form's box, with the line below it and the row that the cursor is left on
+function form_rows()
+{
+	return form_has_checkbox() ? 7 : 6;
+}
+
+// (not for a display file, which has one or not)
+function form_has_checkbox()
+{
+	return !!options.form_fast && text_width(options.form_fast) + 4 <= form_field_width();
+}
 
 function form_label_width()
 {
@@ -1047,7 +1088,8 @@ function form_width()
 }
 
 // The form, as the display file (the "form_menu" option) it could be: its
-// fields are the spaces of a @BAR:login@ and a @BAR:password@ item
+// fields are the spaces of a @BAR:login@ and a @BAR:password@ item, and its
+// checkbox (optional) is a @BAR:fast@ item, e.g. @BAR:fast@[ ] Fast logon@BAR@
 function form_text()
 {
 	var names = ["login", "password"];
@@ -1057,7 +1099,6 @@ function form_text()
 
 	if(options.title)
 		text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
-	text += "\r\n";
 	for(var i = 0; i < names.length; i++) {
 		var label = options["form_" + names[i]];
 		text += attr_option(options.item_attr) + label
@@ -1065,7 +1106,9 @@ function form_text()
 			+ attr_option(options.form_field_attr) + "@BAR:" + names[i] + "@"
 			+ format("%*s", width, "") + "@BAR@" + attr_option(options.item_attr) + "\r\n";
 	}
-	return text + "\r\n@BOX:OFF@\r\n\x01n";
+	if(form_has_checkbox())
+		text += format("%*s", label_width + 1, "") + "@BAR:fast@[ ] " + options.form_fast + "@BAR@\r\n";
+	return text + "@BOX:OFF@\r\n\x01n";
 }
 
 // Display the form, returns where its fields are and the row below it, or
@@ -1075,7 +1118,7 @@ function show_form(text)
 	var form = { top: console.current_row + 1 };
 
 	console.clear_hotspots();	// (forgets the menu's items)
-	show_header(text === undefined ? 0 : FORM_ROWS);
+	show_header(text === undefined ? 0 : form_rows());
 	if(text === undefined)
 		bbs.menu(options.form_menu, P_NOERROR | print_mode(), options);
 	else
@@ -1088,7 +1131,82 @@ function show_form(text)
 	form.below = console.current_row + 1;
 	console.clear_hotspots();	// the fields aren't for clicking
 	console.line_counter = 0;
-	return form.login && form.password ? form : null;
+	if(!form.login || !form.password)
+		return null;
+	if(!options.form_fast)
+		delete form.fast;
+	if(form.fast) {
+		show_checkbox(form.fast);
+		console.attributes = LIGHTGRAY;
+		console.gotoxy(1, form.below);
+		// Ctrl-R makes getstr() return, with what's been typed so far
+		console.add_hotspot("\x12", /* hungry: */false, form.fast.x - 1, form.fast.x + form.fast.width - 2, form.fast.y - 1);
+	}
+	return form;
+}
+
+// Go to where the checkbox is marked: in its brackets, if it has them
+function goto_checkbox(field)
+{
+	console.gotoxy(field.x + (field.width >= 3 ? 1 : 0), field.y);
+	console.attributes = field.attr;
+}
+
+function show_checkbox(field)
+{
+	goto_checkbox(field);
+	console.putmsg(fast_logon ? "@CHECKMARK@" : " ", P_SAVEATR);
+}
+
+function toggle_checkbox(field)
+{
+	fast_logon = !fast_logon;
+	show_checkbox(field);
+}
+
+// getstr() returned because the checkbox was clicked
+function checkbox_clicked(form, status)
+{
+	return !!form.fast && !!(status & CON_REDRAW) && console.key_clicked;
+}
+
+// The checkbox has been moved to: returns the field to go to next, "" to log
+// on or "quit"
+function choose_checkbox(form)
+{
+	while(bbs.online && !js.terminated) {
+		goto_checkbox(form.fast);
+		var key = console.getkey(K_UPPER);
+		if(console.aborted)
+			return "quit";
+		switch(key) {
+			case " ":
+			case "X":
+				toggle_checkbox(form.fast);
+				break;
+			case "\x12":
+				if(console.key_clicked)
+					toggle_checkbox(form.fast);
+				break;
+			case "\r":
+				return "";
+			case "\t":
+				return "login";
+			case KEY_UP:
+			case KEY_LEFT:
+			case "\b":
+				return "password";
+			case "\x1b":
+				var next = console.inkey(K_NONE, 0);
+				if(next != "[" && next != "O") {
+					console.ungetkeys(next, /* insert: */true);
+					return "quit";
+				}
+				console.clearkeybuffer();	// an unsupported key's sequence
+				break;
+		}
+	}
+	return "";
 }
 
 function goto_field(field)
@@ -1100,7 +1218,7 @@ function goto_field(field)
 // Go to the row below the form, erasing what was displayed there
 function goto_below(form, keep)
 {
-	console.print("\x01n");
+	console.attributes = LIGHTGRAY;
 	console.gotoxy(1, form.below);
 	if(!keep)
 		console.print("\x01J");
@@ -1120,25 +1238,50 @@ function needs_password(name)
 	return found.is_sysop || !!found.security.password;
 }
 
-// Returns the password entered in its field, or null to go back to the login
-// ID: up-arrow, or left-arrow from the start of the field
-function get_password(field)
+// Returns the password entered in its field, false to quit the form (Esc or
+// Ctrl-C) or null to go back to the login ID: up-arrow, or left-arrow from the start of the field. Down-arrow and Tab
+// go to the checkbox, if there is one
+function get_password(form)
 {
 	var str = "";
 
 	while(bbs.online && !js.terminated) {
-		goto_field(field);
+		goto_field(form.password);
 		console.status |= CON_PASSWORD;
 		// (without K_AUTODEL, K_EDIT clears the rest of the line)
+		// (K_MSG: down-arrow is the same as Enter, but control characters are allowed)
 		str = console.getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB | K_EDIT | K_LEFTEXIT
-			| (str ? K_USEOFFSET : K_AUTODEL));
+			| (form.fast ? K_MSG : 0) | (str ? K_USEOFFSET : K_AUTODEL)).replace(/[\x00-\x1f]/g, "");
 		console.status &= ~CON_PASSWORD;
-		if(console.status & (CON_UPARROW | CON_LEFTARROW))
+		var status = console.status;
+		if(console.aborted || (status & CON_ESC))
+			return false;
+		if(status & (CON_UPARROW | CON_LEFTARROW))
 			return null;
+		if(checkbox_clicked(form, status)) {
+			toggle_checkbox(form.fast);
+			continue;
+		}
 		// Backspace at the start of the field, etc. end the input too
-		if(!(console.status & (CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)))
+		if(status & (CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)) {
+			erased = true;
+			continue;
+		}
+		if(!form.fast || !(status & (CON_DOWNARROW | CON_TAB)))
 			break;
-		erased = true;
+		switch(choose_checkbox(form)) {
+			case "quit":
+				return false;
+			case "login":
+				return null;
+			case "password":
+				console.getstr_offset = str.length;
+				continue;
+		}
+		// Where Enter in the password field leaves the cursor
+		console.attributes = LIGHTGRAY;
+		console.gotoxy(1, form.password.y + 1);
+		break;
 	}
 	return str;
 }
@@ -1198,7 +1341,7 @@ function redraw_form(form, text, message)
 		whole = !!backgrounds[name] && !backgrounds[name].graphic;
 	}
 	erased = false;
-	console.print("\x01n");
+	console.attributes = LIGHTGRAY;
 	console.gotoxy(1, form.top);
 	form = show_form(text) || form;
 	if(whole)
@@ -1207,22 +1350,33 @@ function redraw_form(form, text, message)
 }
 
 // Returns the login ID entered in its field, or null to quit the form:
-// Backspace in an empty field
-function get_login_id(field, str)
+// Esc, or Backspace in an empty field
+function get_login_id(form, str)
 {
 	var edit = K_EDIT | K_AUTODEL;
 
 	while(bbs.online && !js.terminated) {
 		var blank = !str;
-		goto_field(field);
+		goto_field(form.login);
 		str = console.getstr(str, LEN_ALIAS
 			, K_UPRLWR | K_TAB | K_ANSI_CPR | K_NOCRLF | K_LEFTEXIT | K_MSG | (blank ? 0 : edit));
 		// K_MSG: down-arrow is the same as Enter, but control characters are allowed
 		str = str.replace(/[\x00-\x1f]/g, "");
-		if(!(console.status & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)))
+		if(checkbox_clicked(form, console.status)) {
+			toggle_checkbox(form.fast);
+			// Typed again, as editing it would erase the rest of the line
+			console.ungetkeys(str.split("").reverse().join(""), /* insert: */true);
+			str = "";
+			continue;
+		}
+		if(!(console.status & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW | CON_ESC))) {
+			console.clear_hotspots();
 			return truncsp(str);
-		if(blank && !str && (console.status & CON_BACKSPACE))
+		}
+		if((console.status & CON_ESC) || (blank && !str && (console.status & CON_BACKSPACE))) {
+			console.clear_hotspots();
 			return null;
+		}
 		erased = true;
 		edit = K_EDIT | K_USEOFFSET;	// nowhere to go: continue where the cursor was
 	}
@@ -1238,15 +1392,19 @@ function form_login(supplied_name)
 
 	retry = null;
 	erased = false;
+	if(!again)
+		fast_logon = false;
 	set_palette();
 	if(over_menu) {
 		erase_hint();
+		if(over_menu.length)
+			erase_rows(over_menu);
 		console.gotoxy(1, 1);
 		console.line_counter = 0;
 	} else
 		show_background(form_background());
 	placing_form = true;
-	over_menu = false;
+	over_menu = null;
 	menu_box = null;
 	if(options.form_menu && bbs.menu_exists(options.form_menu)) {
 		form = show_form();
@@ -1275,9 +1433,13 @@ function form_login(supplied_name)
 	else {
 		if(typed_name)
 			console.ungetkeys(typed_name, /* insert: */true);
-		str = get_login_id(form.login, str);
+		str = get_login_id(form, str);
 	}
 	while(true) {
+		if(form.fast && str && str.charAt(0) == "!") {	// see bbs.login()
+			fast_logon = true;
+			str = str.charAt(1).toUpperCase() + str.substr(2);
+		}
 		if(str === null)
 			return 0;
 		if(!str)
@@ -1294,15 +1456,17 @@ function form_login(supplied_name)
 		goto_field(form.password);
 		if(!needs_password(str))
 			break;
-		password = get_password(form.password);
+		password = get_password(form);
 		if(password !== null)
 			break;
 		form = redraw_form(form, text, again);
-		str = get_login_id(form.login, str);
+		str = get_login_id(form, str);
 	}
-	if(!bbs.online)
+	console.clear_hotspots();
+	if(!bbs.online || password === false)
 		return 0;
-	var result = login_in_form(str, form, password);
+	var fast = form.fast && fast_logon && str.charAt(0) != "*";
+	var result = login_in_form((fast ? "!" : "") + str, form, password);
 	if(result === true && options.clear !== false) {
 		fade_out();
 		clear_screen();

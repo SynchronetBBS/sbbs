@@ -17,12 +17,13 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "" };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
+	var box_keys = (opts.box_keys || []).slice();
 	var usable = opts.usable !== false;
-	var input = [];
+	var input = (opts.sequence || "").split("");
 	var scope = {
 		bbs: {
 			sys_status: 0, online: true, node_num: 1, last_node: 2, rlogin_name: opts.rlogin_name || "", pending_login: null,
@@ -40,7 +41,7 @@ function run(opts)
 				r.prompts.push(prompt);
 				if (name === "Bad")	// (its password was asked for)
 					scope.console.current_row++;
-				return name === "Good" || name === "Nopass";
+				return /^[*!]?(Good|Nopass)$/.test(name);
 			},
 			text: function (id) { return "\r\n<" + id + ">\r\n"; },
 			replace_text: function (id, text) { r.replaced[id] = text; },
@@ -103,14 +104,16 @@ function run(opts)
 				{ cmd: "login", x: 30, y: 5, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 40, attr: 15 } ],
 			gotoxy: function (x, y) { r.moves.push([x, y]); this.current_column = x - 1; this.current_row = y - 1; },
 			center: function (str) { if (/Leave blank/.test(str)) r.hints++; r.messages.push(str.replace(/\x01./g, "")); },
-			clear: function () { r.clears++; r.written_at_clear = r.written.length; }, clear_hotspots: function () {}, clearkeybuffer: function () {},
+			clear: function () { r.clears++; r.written_at_clear = r.written.length; }, clear_hotspots: function () { r.hotspots = []; }, add_hotspot: function () { r.hotspots.push(Array.prototype.slice.call(arguments)); r.hotspot = r.hotspots[0]; },
+			getkey: function () { return box_keys.length ? box_keys.shift() : "\r"; }, clearkeybuffer: function () { input = []; },
 			print: function (str) { if (/Leave blank/.test(str)) r.hints++; }, newline: function () {},
-			putmsg: function (str, mode) { r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); },
+			putmsg: function (str, mode) { if (str === "@CHECKMARK@" || str === " ") r.marks += str; r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); },
 			strlen: function (str) { return str.length; },
+			cleartoeol: function () { r.erased.push(this.current_row + 1); },
 			ungetkeys: function (str) { r.unget += str; },
 			status: 0, box_styles: opts.box_styles,
 			getstr: function (str, maxlen, mode) {
-				this.status &= ~(CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE);
+				this.status &= ~(CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DOWNARROW | CON_TAB | CON_REDRAW | CON_ESC);
 				if (this.status & CON_PASSWORD) {
 					var key = passwords.length ? passwords.shift() : "PW";
 					if (typeof key == "string")
@@ -131,7 +134,7 @@ function run(opts)
 		print: function () {},
 		load: function (a, b) {
 			if (a === "modopts.js")
-				return b === "matrix" ? opts.options : opts.login_options;
+				return b === "matrix" ? opts.options : b === "logon" ? opts.logon_options : opts.login_options;
 			if (b === "menubar.js")
 				return { MenuBar: MenuBar };
 			if (b === "graphic.js")
@@ -272,6 +275,53 @@ check("form: backspace clears a login ID first", [r.menus.length, r.defaults], [
 r = run({ keys: ["e"], names: ["\x01Go\x07od"], can_move: true });
 check("form: control characters removed", r.logins, ["Good"]);
 
+// The form's checkbox
+function fast(opts)
+{
+	opts.keys = opts.keys || ["e"];
+	opts.names = opts.names || ["Good"];
+	opts.can_move = true;
+	if (!opts.logon_options)
+		opts.logon_options = { fast_logon: true };
+	if (!opts.fields)
+		opts.fields = [ { cmd: "login", x: 30, y: 5, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 40, attr: 15 }
+			, { cmd: "fast", x: 30, y: 7, width: 14, attr: 31 } ];
+	return run(opts);
+}
+r = fast({});
+check("checkbox: Enter in the password field skips it", [r.logins, r.passwords], [["Good"], ["PW"]]);
+check("checkbox: displayed", r.text.indexOf("@BAR:fast@[ ] Fast logon@BAR@") > 0, true);
+check("checkbox: click target", [r.hotspot, r.hotspots], [["\x12", false, 29, 42, 6], []]);
+check("checkbox: not when fast_logon is disabled", fast({ logon_options: { fast_logon: false } }).text.indexOf("@BAR:fast@"), -1);
+check("checkbox: not when its label is blank", fast({ options: { form_fast: "" } }).text.indexOf("@BAR:fast@"), -1);
+[CON_TAB, CON_DOWNARROW].forEach(function (key) {
+	check("checkbox: moved to and checked", fast({ passwords: [key], box_keys: [" ", "\r"] }).logins, ["!Good"]);
+});
+check("checkbox: an unsupported key is ignored", fast({ passwords: [CON_TAB], box_keys: ["\x1b", " ", "\r"], sequence: "[11~" }).logins, ["!Good"]);
+[{ names: [CON_ESC, "Good"] }, { names: ["Bad", "Good"], passwords: [CON_ESC] }
+	, { names: ["Bad", "Good"], passwords: [CON_TAB], box_keys: ["\x1b"] }].forEach(function (opts) {
+	opts.keys = ["e", "e"];
+	r = fast(opts);
+	check("form: Esc returns to the menu", [r.menus.length, r.logins], [2, ["Good"]]);
+});
+check("checkbox: unchecked again", fast({ passwords: [CON_TAB], box_keys: [" ", "X", "\r"] }).logins, ["Good"]);
+r = fast({ passwords: [CON_TAB, "Secret"], box_keys: [" ", "\x1e"] });
+check("checkbox: up-arrow to the password", [r.logins, r.passwords], [["!Good"], ["Secret"]]);
+r = fast({ names: ["Bad", "Good"], passwords: [CON_TAB], box_keys: ["\t"] });
+check("checkbox: Tab to the login ID", [r.logins, r.defaults], [["Good"], ["", "Bad"]]);
+check("checkbox: clicked from the password", fast({ clicked: true, passwords: [CON_REDRAW] }).logins, ["!Good"]);
+check("checkbox: clicked from the login ID", fast({ clicked: true, names: [CON_REDRAW, "Good"] }).logins, ["!Good"]);
+check("checkbox: Ctrl-R isn't a click", fast({ passwords: [CON_REDRAW] }).logins, ["Good"]);
+r = fast({ names: ["!Good"] });
+check("checkbox: checked by ! before the login ID", [r.logins, r.marks.indexOf("@CHECKMARK@") >= 0], [["!Good"], true]);
+check("checkbox: not for a QWK logon", fast({ names: ["*Good"], passwords: [CON_TAB], box_keys: [" ", "\r"] }).logins, ["*Good"]);
+r = fast({ names: ["!Bad", "Good"] });
+check("checkbox: still checked when tried again", [r.logins, r.defaults], [["!Bad", "!Good"], ["", "Bad"]]);
+r = fast({ keys: ["e", "e"], names: [CON_REDRAW, "", "Good"], clicked: true });
+check("checkbox: unchecked after the menu", r.logins, ["Good"]);
+check("no checkbox: ! is passed on", fast({ names: ["!Good"], logon_options: {} }).logins, ["!Good"]);
+check("no checkbox: Tab in the password field is Enter", fast({ passwords: [CON_TAB], logon_options: {} }).logins, ["Good"]);
+
 // Notices before disconnecting
 var notice = /Too many login attempts/;
 r = run({ keys: ["e"], names: ["Bad", "Bad"], can_move: true, options: { login_prompts: 4, goodbye: "So long" } });
@@ -340,6 +390,8 @@ function synced(opts)
 {
 	opts.sixel = true;
 	opts.cterm_version = opts.cterm_version || 1316;
+	// (a menu that the form covers)
+	opts.options = opts.options || { background: "bg", items: "login, newuser" };
 	r = bg(opts, ["/text/menu/bg.sixel", "/text/menu/bg2.sixel"]);
 	return r.written.map(function (str) {
 		var match = str.match(/SyncTERM:P;(\w+;B=\d)/);
@@ -351,11 +403,12 @@ check("background: saved, then pasted without clearing", [synced({ keys: ["e", "
 check("background: pasted after another item", synced({ keys: ["n"] }), ["image", "Copy;B=0", "Paste;B=0"]);
 check("background: pasted after editing", synced({ keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW] })
 	, ["image", "Copy;B=0", "Paste;B=0"]);
+check("background: pasted for a form that doesn't cover the menu", synced({ keys: ["e"], names: ["Good"], options: { background: "bg" } }), ["image", "Copy;B=0", "Paste;B=0"]);
 check("background: two saved", [synced({ keys: ["e", "e"], names: ["", "Good"], options: { background: "bg", form_background: "bg2" } }), r.clears_before]
 	, [["image", "Copy;B=0", "image", "Copy;B=1", "Paste;B=0", "Paste;B=1"], 2]);
 check("background: pasted, clear = false", [synced({ keys: ["n"], options: { background: "bg", clear: false } }), r.clears]
 	, [["image", "Copy;B=0", "Paste;B=0"], 1]);
-check("background: older SyncTERM", [synced({ keys: ["e", "d"], names: [""], cterm_version: 1315 }), r.clears], [["image", "image"], 3]);
+check("background: older SyncTERM", [synced({ keys: ["e", "d"], names: [""], cterm_version: 1315, options: { background: "bg", items: "login, hangup" } }), r.clears], [["image", "image"], 3]);
 
 r = bg({}, ["/text/menu/bg.sixel", "/text/menu/bg.bin"]);
 check("background: no Sixel support", [r.written, r.drawn], [[], [["/text/menu/bg.bin", 1, 1, 80, 23]]]);
@@ -367,9 +420,9 @@ check("background: wildcard", bg({ options: { background: "b*" } }, ["/text/menu
 check("background: display file", bg({ menu_file: "bg" }, []).shown, ["bg"]);
 check("background: not found", bg({}, []).menus, ["ENGD"]);
 check("background: terminal can't move the cursor", bg({ can_move: false }, ["/text/menu/bg.bin"]).drawn, []);
-r = bg({ keys: ["e"], names: ["Good"], sixel: true }, ["/text/menu/bg.sixel"]);
+r = bg({ keys: ["e"], names: ["Good"], sixel: true, options: { background: "bg", items: "login, hangup" } }, ["/text/menu/bg.sixel"]);
 check("background: image not sent again for a form that covers the menu", [r.written.length, r.logins, r.clears_before, r.clears], [1, ["Good"], 1, 2]);
-r = bg({ keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW], sixel: true }, ["/text/menu/bg.sixel"]);
+r = bg({ keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW], sixel: true, options: { background: "bg", items: "login, hangup" } }, ["/text/menu/bg.sixel"]);
 check("background: image sent again after editing", r.written.length, 2);
 check("background: and the hint that it erased", r.hints, 2);
 r = bg({ keys: ["e"], names: ["Good"], options: { background: "bg", footer: "x" } }, ["/text/menu/bg.bin"]);
@@ -395,7 +448,22 @@ function clears(options)
 }
 check("form over the menu: not cleared", clears({}), 1);
 check("form over the menu: from the bottom", clears({ row: "-1" }), 1);
-check("menu taller than the form: cleared", clears({ items: "login, newuser, guest, who, hangup" }), 2);
+check("menu taller than the form: not cleared", clears({ items: "login, newuser, guest, who, hangup" }), 1);
+function erased(opts)
+{
+	opts.keys = ["e"];
+	opts.names = ["Good"];
+	opts.can_move = true;
+	return run(opts).erased;
+}
+check("menu taller than the form: the rest erased", erased({}), [14, 15]);
+check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [17, 18]);
+check("menu taller than the form with a checkbox", erased({ logon_options: { fast_logon: true } }), [15]);
+check("menu no taller than the form", erased({ options: { items: "login, hangup" } }), []);
+r = bg({ keys: ["e"], names: ["Good"], fields: [ { cmd: "login", x: 30, y: 2, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 3, width: 40, attr: 15 } ] }
+	, ["/text/menu/bg.bin"]);
+check("menu taller than the form: the rest of a picture", [r.erased, r.drawn.slice(1, 3), r.clears_before]
+	, [[], [["/text/menu/bg.bin", 1, 5, 80, 1], ["/text/menu/bg.bin", 1, 6, 80, 1]], 1]);
 check("menu wider than the form: cleared", clears({ newuser_text: new Array(70).join("x") }), 2);
 check("menu with a footer: cleared", clears({ footer: "x" }), 2);
 check("item with a display file: cleared", clears({ login_menu: "x" }), 2);

@@ -262,7 +262,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		}
 	};
 
-	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW);
+	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW | CON_TAB | CON_ESC);
 	getstr_wrapped = false;
 	if (!(mode & K_WORDWRAP))
 		console &= ~CON_INSERT;
@@ -325,7 +325,8 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			outbytes(0, l);
 		else
 			bputs(str1, P_AUTO_UTF8 | rmode);
-		if (mode & K_EDIT && !(mode & (K_LINE | K_AUTODEL)))
+		if (mode & K_EDIT && !(mode & (K_LINE | K_AUTODEL))
+		    && !(console & CON_PASSWORD && mode & K_USEOFFSET)) /* (resuming: already displayed) */
 			term->cleartoeol();  /* destroy to eol */
 	}
 
@@ -344,8 +345,11 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			bputs(str1, P_AUTO_UTF8 | rmode);
 			i = l;
 		}
-		if (ch != ' ' && ch != TAB)
-			ungetkey(ch);
+		if (ch != ' ' && (ch != TAB || mode & K_TAB)) {
+			if (term->click_sounded) /* still a clicked key, when read again */
+				term->click_keys++;
+			ungetkey(ch, /* insert: */ true);
+		}
 	}
 
 	if (mode & K_USEOFFSET) {
@@ -384,8 +388,15 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			console |= CON_RIGHTARROW;
 			break;
 		}
-		if (ch == TAB && (mode & K_TAB || (!(mode & K_WORDWRAP) && history == NULL)))  /* TAB same as CR */
+		if (ch == TAB && (mode & K_TAB || (!(mode & K_WORDWRAP) && history == NULL))) { /* TAB same as CR */
+			console |= CON_TAB;
 			break;
+		}
+		if (ch == ESC && (mode & K_LEFTEXIT) && (mode & K_TAB)
+		    && (keybuf_level() == 0 || strchr("[O", keybuf[keybufbot]) == nullptr)) { /* not an unsupported key's sequence */
+			console |= CON_ESC;
+			break;
+		}
 		if (!i && (mode & (K_UPRLWR | K_TRIM)) && (ch == ' ' || ch == TAB))
 			continue;   /* ignore beginning white space if upper/lower */
 		if (mode & K_E71DETECT && (uchar)ch == (CR | 0x80) && l > 1) {

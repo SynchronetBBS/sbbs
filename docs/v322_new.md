@@ -2074,8 +2074,8 @@
   picture (`palette`), and can fade in and out (`fade_in`, `fade_out`), with
   background music or sounds (`music`) on terminals that can play them. The
   login ID and password are entered in a box too (`form = false` for the
-  usual prompts). To use it, set
-  SCFG->System->Loadable Modules->Login to `matrix`
+  usual prompts), with a "Fast logon" checkbox when `fast_logon` is enabled in
+  `[logon]`. To use it, set SCFG->System->Loadable Modules->Login to `matrix`
 - The Baja FTP client (`ftp.src`/`ftp.bin`) has been ported to JavaScript
   as `ftpclient.js` (the new name avoids shadowing the `load/ftp.js`
   library for scripts that `require('ftp.js')`); sysops with an external
@@ -2546,6 +2546,9 @@
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines
+- `console.getstr()` sets the new `CON_TAB` flag in `console.status` when Tab
+  ended the input, rather than Enter, and with both `K_LEFTEXIT` and `K_TAB`,
+  returns when Esc is hit, setting the new `CON_ESC` flag
 - `bbs.login()` no longer prompts for a password supplied to it when the user
   name is unknown
 - New `K_LIGHTBAR` mode for `console.getkey()` and `console.inkey()`:
