@@ -396,6 +396,7 @@ bool sbbs_t::logon_process()
 		putnodedat(cfg.node_num, &thisnode);
 	}
 
+	clearabort();       // N at a pause above isn't for the messages waiting
 	getsmsg(useron.number);         /* Moved from further down */
 	sync();
 	c = 0;

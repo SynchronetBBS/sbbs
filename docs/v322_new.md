@@ -496,6 +496,8 @@
   `COLORTERM=truecolor` in a native Unix door's environment)
 - Fix: the `[Hit a key]` pause prompt couldn't be clicked when other mouse
   hot-spots were on the screen (e.g. a node message received at a menu)
+- Fix: telegrams and node messages waiting when a user typed N or Q at a
+  pause were discarded without being displayed
 - Fix: prompts couldn't always be clicked after a door, file transfer or
   Telnet gateway session: the terminal is now asked for its cursor position
 - UTF-8 terminal detection now probes with U+2060 (Word Joiner)
