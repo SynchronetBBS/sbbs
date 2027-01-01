@@ -39,6 +39,7 @@
 #include "genwrap.h"
 #include "xp_key_internal.h"
 #include "xp_tls_internal.h"
+#include "xp_tls_deadline.h"
 #include "threadwrap.h"
 
 #include <openssl/err.h>
@@ -335,32 +336,6 @@ cleanup:
 
 /* --------------------------------------------------------- socket BIO */
 
-struct operation_deadline {
-	bool infinite;
-	uint64_t end;
-};
-
-static struct operation_deadline
-deadline_start(int timeout_ms)
-{
-	struct operation_deadline deadline = { timeout_ms < 0, 0 };
-	if (!deadline.infinite)
-		deadline.end = xp_timer64() + (uint64_t)timeout_ms;
-	return deadline;
-}
-
-static int
-deadline_remaining(const struct operation_deadline *deadline)
-{
-	if (deadline->infinite)
-		return -1;
-	uint64_t now = xp_timer64();
-	if (now >= deadline->end)
-		return 0;
-	uint64_t remaining = deadline->end - now;
-	return remaining > INT_MAX ? INT_MAX : (int)remaining;
-}
-
 static int
 socket_bio_create(BIO *bio)
 {
@@ -633,12 +608,9 @@ static bool
 wait_for_ssl(struct xp_tls_ctx *ctx, int ssl_error,
 	const struct operation_deadline *deadline)
 {
-	int remaining = deadline_remaining(deadline);
-	if (ssl_error == SSL_ERROR_WANT_READ)
-		return socket_readable(ctx->sock, remaining);
-	if (ssl_error == SSL_ERROR_WANT_WRITE)
-		return socket_writable(ctx->sock, remaining);
-	return false;
+	if (ssl_error != SSL_ERROR_WANT_READ && ssl_error != SSL_ERROR_WANT_WRITE)
+		return false;
+	return deadline_wait(deadline, ctx->sock, ssl_error == SSL_ERROR_WANT_WRITE);
 }
 
 static int
@@ -1408,7 +1380,11 @@ read_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
 			break;
 		}
 		int want = 0;
-		status = tls_io_error_locked(ctx, result, "SSL_read", &want);
+		status = tls_io_error_locked(ctx, result, peek ? "SSL_peek" : "SSL_read", &want);
+		/* After close_notify a peek can retain a previous write's WANT_WRITE.
+		 * Only override a retry, preserving successful reads and fatal errors. */
+		if (peek && want != 0 && (SSL_get_shutdown(ctx->ssl) & SSL_RECEIVED_SHUTDOWN))
+			status = describe_ssl_failure(ctx, SSL_ERROR_ZERO_RETURN, "SSL_peek", false);
 		pthread_mutex_unlock(&ctx->provider_lock);
 		if (status != 2)
 			break;
