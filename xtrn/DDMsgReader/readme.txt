@@ -1,6 +1,6 @@
                       Digital Distortion Message Reader
                                  Version 1.98g
-                           Release date: 2026-12-31
+                           Release date: 2027-01-01
 
                                      by
 

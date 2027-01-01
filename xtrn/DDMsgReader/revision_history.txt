@@ -5,7 +5,7 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
-1.98g    2026-12-31   Fix: UTF-8 messages containing QWK line terminators
+1.98g    2027-01-01   Fix: UTF-8 messages containing QWK line terminators
                       (from systems that export them that way) were shown as
                       one long block of text. Their line breaks are now
                       displayed.
@@ -26,6 +26,24 @@ Version  Date         Description
                       before anything was read.
                       The number of messages read during the session is now
                       counted for new messages in sub-boards.
+                      In a newscan and in indexed mode, if the user's
+                      last-read message no longer exists, the reader now
+                      starts at the first new message. It could skip past
+                      messages that were counted as new.
+                      When a message is deleted, the user's message pointers
+                      now move back to the previous message. In some cases
+                      (i.e., if the previous one was a vote, or there wasn't
+                      one), the scan pointer moved ahead to the next message,
+                      and a newscan would skip it.
+                      Poll results and message vote scores are now shown
+                      correctly when reading only new messages in a newscan
+                      and in some searches. Polls could show 0 votes for all
+                      options.
+                      Speed improvements: The sub-board menu in indexed mode
+                      now loads faster, including when returning to it after
+                      reading messages. Newscans and scans for messages to the
+                      user are also faster, particularly with many sub-boards
+                      or large sub-boards.
                       (Fixes authored by Claude)
 1.98f    2026-12-30   Fix: In the operator menu for moderated sub-boards, the
                       hotkey to validate the message is now V. It was A, which

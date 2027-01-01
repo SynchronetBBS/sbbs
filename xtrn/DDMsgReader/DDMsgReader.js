@@ -138,7 +138,7 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 // Reader version information
 var READER_VERSION = "1.98g";
-var READER_DATE = "2026-12-31";
+var READER_DATE = "2027-01-01";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -1617,26 +1617,29 @@ function DigDistMsgReader_PopulateHdrsForCurrentSubBoard(pStartIdx, pEndIdx)
 			if (startMsgIdx < 0)
 				startMsgIdx = -1;
 			var endMsgIdx = msgbase.total_msgs;
+			// If the scan pointer's message wasn't found, skip the older messages
+			// without reading their full headers
+			if (startMsgIdx == -1 && startMsgNum > 0)
+			{
+				var indexRecords = msgbase.get_index();
+				if (indexRecords != null)
+				{
+					while (startMsgIdx + 1 < indexRecords.length && indexRecords[startMsgIdx+1].number <= startMsgNum)
+						++startMsgIdx;
+				}
+			}
 			tmpHdrs = {};
 			for (var i = startMsgIdx+1; i < endMsgIdx; ++i)
 			{
-				// If the scan pointer's message wasn't found, skip the older messages
-				// without reading their full headers
-				if (startMsgIdx == -1 && startMsgNum > 0)
-				{
-					var msgIdxRec = msgbase.get_msg_index(true, i, true);
-					if (msgIdxRec != null && msgIdxRec.number <= startMsgNum)
-						continue;
-				}
 				//var msgHdr = msgbase.get_msg_header(true, i, false, false); // Don't expand fields, don't include votes
-				// TODO: I think we should be able to call get_msg_header() and get valid vote information,
-				// but that doesn't seem to be the case:
+				// Note: get_msg_header() doesn't provide vote totals; they're added after this loop.
 				var msgHdr = msgbase.get_msg_header(true, i, false, true); // Don't expand fields, include votes
 				// The scan pointer's message might not exist anymore, in which case this is
 				// looping from the first message, so check the number too.
 				if (msgHdr != null && msgHdr.number > startMsgNum)
 					tmpHdrs[msgHdr.number] = msgHdr;
 			}
+			addVoteInfoToMsgHdrs(msgbase, tmpHdrs);
 		}
 		// If pStartIdx & pEndIdx are valid, then use those
 		else if (startIdxIsNumber && pStartIdx >= 0 && typeof(pEndIdx) === "number" && pEndIdx <= msgbase.total_msgs)
@@ -1650,6 +1653,7 @@ function DigDistMsgReader_PopulateHdrsForCurrentSubBoard(pStartIdx, pEndIdx)
 				if (msgHdr != null)
 					tmpHdrs[msgHdr.number] = msgHdr;
 			}
+			addVoteInfoToMsgHdrs(msgbase, tmpHdrs);
 		}
 		else
 		{
@@ -2052,12 +2056,11 @@ function DigDistMsgReader_SearchMessages(pSearchModeStr, pSubBoardCode, pScanSco
 				// Now using the can_read property.
 				for (var subCodeIdx = 0; (subCodeIdx < subBoardsToScan.length) && continueScan && !console.aborted; ++subCodeIdx)
 				{
-					// Pause for a short moment to avoid causing CPU usage goign to 99%
-					mswait(10);
-
 					subCode = subBoardsToScan[subCodeIdx];
 					if (skipSubBoardScanCfgCheck || (userCanAccessSub(subCode, "read") && Boolean(msg_area.sub[subCode].scan_cfg & SCAN_CFG_NEW)))
 					{
+						// Pause for a short moment to avoid causing CPU usage goign to 99%
+						mswait(10);
 						// Force garbage collection to ensure enough memory is available to continue
 						js.gc(true);
 						// Set the console line counter to 0 to prevent screen pausing
@@ -2635,10 +2638,9 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 	var continueNewScan = true;
 	var userAborted = false;
 	this.doingMultiSubBoardScan = (subBoardsToScan.length > 1);
+	var numSubBoardsScanned = 0;
 	for (var subCodeIdx = 0; (subCodeIdx < subBoardsToScan.length) && continueNewScan && !console.aborted; ++subCodeIdx)
 	{
-		// Force garbage collection to ensure enough memory is available to continue
-		js.gc(true);
 		// Set the console line counter to 0 to prevent screen pausing
 		// when the "Searching ..." and "No messages were found" text is
 		// displayed repeatedly
@@ -2653,6 +2655,8 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 		this.setSubBoardCode(subBoardsToScan[subCodeIdx]); // Needs to be set before getting the last read/scan pointer index
 		if (userCanAccessSub(this.subBoardCode, "read") && Boolean(msg_area.sub[this.subBoardCode].scan_cfg & pScanCfgOpt))
 		{
+			// Force garbage collection to ensure enough memory is available to continue
+			js.gc(true);
 			// If we are to output status messages, then do so and 
 			if (outputMessages)
 			{
@@ -2905,9 +2909,12 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 				if (msgbase != null)
 					msgbase.close();
 			}
+			// Briefly wait, to prevent the CPU from reaching 99% usage or more. Sub-boards
+			// that aren't scanned don't need this. Since scanning a sub-board without new
+			// messages is quick, only do this for every few sub-boards.
+			if (++numSubBoardsScanned % 10 == 0)
+				mswait(10);
 		}
-		// Briefly wait, to prevent the CPU from reaching 99% usage or more
-		mswait(10);
 	}
 	this.doingMultiSubBoardScan = false;
 
@@ -5595,7 +5602,7 @@ function DigDistMsgReader_ReadMessageEnhanced(pOffset, pAllowChgArea)
 
 	// If the current message is new to the user, update the number of posts read this
 	// session. This needs to be checked before the scan pointer is updated.
-	if (!this.readingPersonalEmail && !searchTypeSkipsScanPtrAdvance(this.searchType) && msgHeader.number > msg_area.sub[this.subBoardCode].scan_ptr)
+	if (!this.readingPersonalEmail && readingAdvancesScanPtr(this.searchType, this.doingNewscan) && msgHeader.number > msg_area.sub[this.subBoardCode].scan_ptr)
 		++bbs.posts_read;
 
 	// Updating message pointers etc.
@@ -15107,21 +15114,14 @@ function DigDistMsgReader_PromptAndDeleteOrUndeleteMessage(pOffset, pPromptLoc, 
 									break;
 								}
 							}
+							// Find the closest previous message that still exists (skipping vote records,
+							// since they aren't messages the user can read). This is 0 if there isn't one.
 							var prevGoodNum = 0;
 							for (var pi = foundIdx - 1; pi >= 0; --pi)
 							{
-								if (idxArray[pi] != null && typeof(idxArray[pi].number) === "number" && (idxArray[pi].attr & MSG_DELETE) === 0)
+								if (idxArray[pi] != null && typeof(idxArray[pi].number) === "number" && (idxArray[pi].attr & MSG_DELETE) === 0 && !isVoteHdr(idxArray[pi]))
 								{
 									prevGoodNum = idxArray[pi].number;
-									break;
-								}
-							}
-							var nextGoodNum = 0;
-							for (var ni = foundIdx + 1; ni < idxArray.length; ++ni)
-							{
-								if (idxArray[ni] != null && typeof(idxArray[ni].number) === "number" && (idxArray[ni].attr & MSG_DELETE) === 0)
-								{
-									nextGoodNum = idxArray[ni].number;
 									break;
 								}
 							}
@@ -15134,18 +15134,17 @@ function DigDistMsgReader_PromptAndDeleteOrUndeleteMessage(pOffset, pPromptLoc, 
 							}
 							if (typeof(subObj.scan_ptr) === "number" && subObj.scan_ptr === deletedMsgNum)
 							{
-								// Prefer last_read when it is ahead of the deleted message so scan_ptr
-								// is not reset to an early message (e.g. #2) after the user has read the area.
-								var newScanPtr = 0;
-								if (typeof(subObj.last_read) === "number" && subObj.last_read > 0 &&
-								    subObj.last_read !== deletedMsgNum && !msgNumIsLatestMsgSpecialVal(subObj.last_read))
+								// Move back to the previous message rather than ahead to the next one, since
+								// the user might not have read the next one yet (a newscan would skip it).
+								// If last_read is ahead of that, then use last_read.
+								var newScanPtr = prevGoodNum;
+								if (typeof(subObj.last_read) === "number" && subObj.last_read > prevGoodNum &&
+								    !msgNumIsLatestMsgSpecialVal(subObj.last_read))
 								{
 									var lastReadIdxRec = msgbase.get_msg_index(false, subObj.last_read, false);
 									if (lastReadIdxRec != null)
 										newScanPtr = subObj.last_read;
 								}
-								if (newScanPtr == 0)
-									newScanPtr = (nextGoodNum > 0 ? nextGoodNum : msgbase.last_msg);
 								subObj.scan_ptr = newScanPtr;
 							}
 						}
@@ -18667,7 +18666,9 @@ function DigDistMsgReader_IndexedModeChooseSubBoard(pClearScreen, pDrawMenu, pWr
 					printf("\rLoading: %0.2f%%  ", progressPercentage);
 			}
 
-			var itemInfo = this.GetIndexedModeSubBoardMenuItemTextAndInfo(subCode);
+			// Use the information already retrieved by findWidestNumMsgsAndNumNewMsgs(), to
+			// avoid having to open & check each messagebase again
+			var itemInfo = this.GetIndexedModeSubBoardMenuItemTextAndInfo(subCode, newMsgWidthObj.latestPostInfo[subCode]);
 			// If configured to only show sub-boards with new messages and this sub-board
 			// does'nt have any new messages, then skip it
 			if (this.userSettings.indexedModeNewscanOnlyShowSubsWithNewMsgs && itemInfo.numNewMsgs == 0)
@@ -19194,12 +19195,14 @@ function indexedModeNameHasMore(pMenu, pOffset, pNameWidth)
 //
 // Parameters:
 //  pSubCode: The internal code of the sub-board
+//  pLatestPostInfo: Optional - The object returned by getLatestPostTimestampAndNumNewMsgs()
+//                   for the sub-board, if already retrieved
 //
 // Return value: An object containing the following properties:
 //               itemText: A string for the indexed mode menu item for the sub-board
 //               fullSubBoardName: The sub-board name (and description, when different), untruncated
 //               numNewMsgs: The number of new messages in the sub-board
-function DigDistMsgReader_GetIndexedModeSubBoardMenuItemTextAndInfo(pSubCode)
+function DigDistMsgReader_GetIndexedModeSubBoardMenuItemTextAndInfo(pSubCode, pLatestPostInfo)
 {
 	var retObj = {
 		itemText: "",
@@ -19211,7 +19214,9 @@ function DigDistMsgReader_GetIndexedModeSubBoardMenuItemTextAndInfo(pSubCode)
 
 	// posts: number of messages currently posted to this sub-board (introduced in v3.18c)
 	var totalNumMsgsInSub = msg_area.sub[pSubCode].posts;
-	var latestPostInfo = getLatestPostTimestampAndNumNewMsgs(pSubCode, this.msgAreaList_lastImportedMsg_showImportTime, null);
+	var latestPostInfo = pLatestPostInfo;
+	if (typeof(latestPostInfo) !== "object" || latestPostInfo == null)
+		latestPostInfo = getLatestPostTimestampAndNumNewMsgs(pSubCode, this.msgAreaList_lastImportedMsg_showImportTime, null);
 	var lastPostDate = strftime("%Y-%m-%d", latestPostInfo.latestMsgTimestamp);
 	var subDescPrefix = (latestPostInfo.numNewMsgs > 0 ? "NEW " : "    ");
 	var fullSubBoardName = msg_area.sub[pSubCode].name;
@@ -19385,7 +19390,8 @@ function findWidestNumMsgsAndNumNewMsgs(pScanScope, pForNewscanOnly, pLastImport
 	var retObj = {
 		widestNumMsgs: 0,
 		widestNumNewMsgs: 0,
-		numSubBoards: 0
+		numSubBoards: 0,
+		latestPostInfo: {}
 	};
 
 	var scanScope = (isValidScanScopeVal(pScanScope) ? pScanScope : SCAN_SCOPE_ALL);
@@ -19415,7 +19421,10 @@ function findWidestNumMsgsAndNumNewMsgs(pScanScope, pForNewscanOnly, pLastImport
 			var totalNumMsgsInSubLen = totalNumMsgsInSub.toString().length;
 			if (totalNumMsgsInSubLen > retObj.widestNumMsgs)
 				retObj.widestNumMsgs = totalNumMsgsInSubLen;
-			var latestPostInfo = getLatestPostTimestampAndNumNewMsgs(subCode, pLastImportedMsgShowImportTime, null);
+			// Note: The same sub-board can appear in multiple groups
+			if (!retObj.latestPostInfo.hasOwnProperty(subCode))
+				retObj.latestPostInfo[subCode] = getLatestPostTimestampAndNumNewMsgs(subCode, pLastImportedMsgShowImportTime, null);
+			var latestPostInfo = retObj.latestPostInfo[subCode];
 			var numNewMessagesInSubLen = latestPostInfo.numNewMsgs.toString().length;
 			if (numNewMessagesInSubLen > retObj.widestNumNewMsgs)
 				retObj.widestNumNewMsgs = numNewMessagesInSubLen;
@@ -19467,7 +19476,9 @@ function getLatestPostTimestampAndNumNewMsgs(pSubCode, pLastImportedMsgShowImpor
 	if (msgbaseIsOpen)
 	{
 		clampUserSubScanPtrsToLastMsg(pSubCode, msgbase.last_msg);
-		retObj.latestMsgTimestamp = getLatestPostTimeWithMsgbase(msgbase, pLastImportedMsgShowImportTime, pSubCode);
+		// Get the last readable message once for the functions below that need it
+		var lastReadableMsgHdr = getLastReadableMsgHdrInMsgbase(msgbase, pSubCode);
+		retObj.latestMsgTimestamp = getLatestPostTimeWithMsgbase(msgbase, pLastImportedMsgShowImportTime, pSubCode, lastReadableMsgHdr);
 		// Count readable messages after the user's scan_ptr (readmsgs.cpp SCAN_NEW uses
 		// scan_ptr only, not last_read).
 		if (typeof(msg_area.sub[pSubCode].scan_ptr) === "number" &&
@@ -19479,7 +19490,8 @@ function getLatestPostTimestampAndNumNewMsgs(pSubCode, pLastImportedMsgShowImpor
 		         typeof(msg_area.sub[pSubCode].last_read) === "number")
 		{
 			retObj.numNewMsgs = countNewReadableMsgsSinceMsgNum(msgbase, pSubCode,
-			                                                  getEffectiveNewScanStartMsgNum(pSubCode, msgbase));
+			                                                  getEffectiveNewScanStartMsgNum(pSubCode, msgbase, lastReadableMsgHdr),
+			                                                  lastReadableMsgHdr);
 		}
 		else
 			retObj.numNewMsgs = msg_area.sub[pSubCode].posts;
@@ -20851,6 +20863,14 @@ function DigDistMsgReader_GetMsgBody(pMsgHdr, pGetMsgTails)
 		// SMB_COMMENT and SMB_POLL_ANSWER.  (This is what I'm doing on the web, and I
 		// just ignore the message body for poll messages.)
 
+		// If the header came from get_msg_header(), it won't have the vote totals, so add them.
+		if (!pMsgHdr.hasOwnProperty("tally"))
+		{
+			var pollHdrs = {};
+			pollHdrs[pMsgHdr.number] = pMsgHdr;
+			addVoteInfoToMsgHdrs(msgbase, pollHdrs);
+		}
+
 		if (pMsgHdr.hasOwnProperty("field_list"))
 		{
 			// Figure out the longest length of the poll choices, with
@@ -21138,7 +21158,12 @@ function DigDistMsgReader_RefreshMsgHdrInArrays(pMsgNum)
 			{
 				var newMsgHdr = msgbase.get_msg_header(false, pMsgNum, true, true);
 				if (newMsgHdr != null)
+				{
+					var refreshedHdrs = {};
+					refreshedHdrs[pMsgNum] = newMsgHdr;
+					addVoteInfoToMsgHdrs(msgbase, refreshedHdrs);
 					this.msgSearchHdrs[this.subBoardCode].indexed[i] = newMsgHdr;
+				}
 				break;
 			}
 		}
@@ -21406,6 +21431,9 @@ function DigDistMsgReader_RefreshMsgAreaRectangle(pTxtLines, pTopLineIdx, pTopLe
 // Return value: Boolean - Whether or not the header 'from' or 'to' name is in the user's personal twitlist
 function DigDistMsgReader_MsgHdrFromOrToInUserTwitlist(pMsgHdr)
 {
+	// If the twitlist is empty, there's no need to get the names from the header
+	if (this.userSettings.twitList.length == 0)
+		return false;
 	if (pMsgHdr == null || typeof(pMsgHdr) !== "object")
 		return false;
 	if (!pMsgHdr.hasOwnProperty("from") && !pMsgHdr.hasOwnProperty("to"))
@@ -22797,6 +22825,45 @@ function loadPersonalEmailMsgHdrs(pMsgbase, pListingFromUser, pUserNum, pStartIn
 	return msgHeaders;
 }
 
+// Gets the indexes (offsets) of messages in a sub-board that could be to the current user,
+// using the messagebase index, which has a CRC-16 of each message's 'To' name. Different
+// names can have the same CRC-16, so the 'To' name in the message headers still needs to be
+// checked (i.e., with userHandleAliasNameMatch()).
+//
+// Parameters:
+//  pMsgbase: An open MsgBase object for a sub-board (not personal email)
+//  pStartIdx: The index (offset) of the first message to check
+//  pEndIdx: One past the index (offset) of the last message to check
+//
+// Return value: An array of message indexes, or null if the index can't be used
+function getIndexesOfMsgsPossiblyToUser(pMsgbase, pStartIdx, pEndIdx)
+{
+	var nameCRCs = {};
+	var userNames = [user.handle, user.alias, user.name];
+	for (var i = 0; i < userNames.length; ++i)
+	{
+		if (userNames[i].length == 0)
+			continue;
+		// Upper/lowercase conversion of extended characters could be different in the index
+		if (/[^\x00-\x7f]/.test(userNames[i]))
+			return null;
+		// userHandleAliasNameMatch() also matches names that are in quotes
+		var nameLower = userNames[i].toLowerCase();
+		nameCRCs[crc16_calc(nameLower)] = true;
+		nameCRCs[crc16_calc("\"" + nameLower + "\"")] = true;
+		nameCRCs[crc16_calc("'" + nameLower + "'")] = true;
+	}
+
+	var msgIndexes = [];
+	var indexRecords = getNonVoteIndexRecords(pMsgbase, pStartIdx, pEndIdx);
+	for (var i = 0; i < indexRecords.length; ++i)
+	{
+		if (nameCRCs.hasOwnProperty(indexRecords[i].to))
+			msgIndexes.push(indexRecords[i].offset);
+	}
+	return msgIndexes;
+}
+
 // Searches a given range in an open message base and returns an object with arrays
 // containing the message headers (0-based indexed and indexed by message number)
 // with the message headers of any found messages.
@@ -22867,6 +22934,7 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 	var readingPersonalEmailFromUser = (typeof(pListingPersonalEmailFromUser) == "boolean" ? pListingPersonalEmailFromUser : false);
 	var matchFn = null;
 	var getAllMsgHdrs = false;
+	var searchingToUser = false; // Whether or not searching for messages to the user in a sub-board
 	switch (pSearchType)
 	{
 		// It might seem odd to have SEARCH_NONE in here, but it's here because
@@ -22933,6 +23001,7 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 		case SEARCH_TO_USER_CUR_MSG_AREA:
 			getAllMsgHdrs = true;
 		case SEARCH_ALL_TO_USER_SCAN:
+			searchingToUser = (pSubCode != "mail");
 			matchFn = function(pSearchStr, pMsgHdr, pMsgBase, pSubBoardCode) {
 				// If the message is marked for deletion & the user isn't allowed to view it, then skip it
 				if (Boolean(pMsgHdr.attr & MSG_DELETE) && !canViewDeletedMsgs())
@@ -23001,6 +23070,7 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 				endMsgIndex = absMsgNumToIdxWithMsgbaseObj(msgbase, msgbase.last_msg) + 1;
 				if (endMsgIndex == 0) // Not valid
 					endMsgIndex = msgbase.total_msgs;
+				searchingToUser = true;
 			}
 			matchFn = function(pSearchStr, pMsgHdr, pMsgBase, pSubBoardCode) {
 				// If the message is marked for deletion & the user isn't allowed to view it, then skip it
@@ -23043,10 +23113,12 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 			else
 				startMsgIndex = 0;
 			endMsgIndex = absMsgNumToIdxWithMsgbaseObj(msgbase, msgbase.last_msg) + 1;
+			// Get this once here, rather than for every message
+			var newscanStartMsgNum = getEffectiveNewScanStartMsgNum(pSubCode, msgbase);
 			matchFn = function(pSearchStr, pMsgHdr, pMsgBase, pSubBoardCode) {
 				if (Boolean(pMsgHdr.attr & MSG_DELETE) && !canViewDeletedMsgs())
 					return false;
-				return (pMsgHdr.number > getEffectiveNewScanStartMsgNum(pSubBoardCode, pMsgBase));
+				return (pMsgHdr.number > newscanStartMsgNum);
 			}
 			break;
 	}
@@ -23063,8 +23135,44 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 	if (startMsgIndex > endMsgIndex)
 		startMsgIndex = endMsgIndex;
 
+	// For messages to the user, use the messagebase index to find which messages could be to
+	// the user, so that only those headers need to be read. This is much faster than reading
+	// all the headers.
+	var toUserMsgIndexes = null;
+	if (searchingToUser && matchFn != null)
+	{
+		// As with get_all_msg_headers() below, this is for the whole messagebase
+		if (getAllMsgHdrs)
+		{
+			startMsgIndex = 0;
+			endMsgIndex = msgbase.total_msgs;
+		}
+		toUserMsgIndexes = getIndexesOfMsgsPossiblyToUser(msgbase, startMsgIndex, endMsgIndex);
+		// If there are any and get_all_msg_headers() is to be used, then still use it, since its
+		// headers aren't quite the same as those from get_msg_header() (i.e., the offset).
+		if (getAllMsgHdrs && toUserMsgIndexes != null && toUserMsgIndexes.length > 0)
+			toUserMsgIndexes = null;
+	}
+
 	// Search the messages
-	if (matchFn != null)
+	if (matchFn != null && toUserMsgIndexes != null)
+	{
+		var foundHdrs = {}; // Indexed by message number, for adding vote totals
+		for (var i = 0; i < toUserMsgIndexes.length; ++i)
+		{
+			var msgHeader = msgbase.get_msg_header(true, toUserMsgIndexes[i], false);
+			if (msgHeader != null && isReadableMsgHdr(msgHeader, pSubCode) &&
+			    matchFn(pSearchString, msgHeader, msgbase, pSubCode) &&
+			    !seen_msg_nums.hasOwnProperty(msgHeader.number))
+			{
+				msgHeaders.indexed.push(msgHeader);
+				seen_msg_nums[msgHeader.number] = true;
+				foundHdrs[msgHeader.number] = msgHeader;
+			}
+		}
+		addVoteInfoToMsgHdrs(msgbase, foundHdrs);
+	}
+	else if (matchFn != null)
 	{
 		// If we want to use get_all_msg_headers, then use it.  Otherwise,
 		// iterate through all message offsets and get the headers.  We want to
@@ -23116,6 +23224,7 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 		}
 		else
 		{
+			var foundHdrs = {}; // Indexed by message number, for adding vote totals
 			for (var msgIdx = startMsgIndex; msgIdx < endMsgIndex; ++msgIdx)
 			{
 				var msgHeader = msgbase.get_msg_header(true, msgIdx, false);
@@ -23129,9 +23238,11 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 					{
 						msgHeaders.indexed.push(msgHeader);
 						seen_msg_nums[msgHeader.number] = true;
+						foundHdrs[msgHeader.number] = msgHeader;
 					}
 				}
 			}
+			addVoteInfoToMsgHdrs(msgbase, foundHdrs);
 		}
 	}
 	else
@@ -23330,11 +23441,12 @@ function anyUnreadMsgsToUserWithMsgbase(pMsgbase, pSubCode)
 		var endMsgIdx = absMsgNumToIdxWithMsgbaseObj(pMsgbase, pMsgbase.last_msg) + 1;
 		if (endMsgIdx == 0) // Not valid
 			endMsgIdx = pMsgbase.total_msgs;
-		// Check for any messages to the user between the start & end indexes
-		for (var i = startMsgIdx; i < endMsgIdx; ++i)
+		// Check for any unread messages to the user
+		var indexRecords = getNonVoteIndexRecords(pMsgbase, startMsgIdx, endMsgIdx);
+		for (var i = 0; i < indexRecords.length; ++i)
 		{
-			var msgHeader = pMsgbase.get_msg_index(true, i, false);
-			if (msgHeader != null && (msgHeader.attr & MSG_READ) == 0 && msgIsToCurrentUserByName(msgHeader))
+			var msgHeader = indexRecords[i];
+			if ((msgHeader.attr & MSG_READ) == 0 && msgIsToCurrentUserByName(msgHeader))
 			{
 				unreadMsgsToUserFound = true;
 				break;
@@ -25227,6 +25339,87 @@ function getAttrsBeforeStrIdx(pStr, pIdx)
 	return attrsStr;
 }
 
+// Adds vote totals (total_votes, upvotes, downvotes, and tally) to message headers
+// retrieved with MsgBase.get_msg_header(), which doesn't provide them (only
+// get_all_msg_headers() does). The votes are counted from the messagebase index,
+// which is read only once no matter how many headers there are. Headers of messages
+// without any votes are not changed.
+//
+// Parameters:
+//  pMsgbase: An open MsgBase object
+//  pMsgHdrs: An object of message headers, indexed by message number
+function addVoteInfoToMsgHdrs(pMsgbase, pMsgHdrs)
+{
+	// Don't read the index if there are no headers
+	var haveHdrs = false;
+	for (var msgNum in pMsgHdrs)
+	{
+		haveHdrs = true;
+		break;
+	}
+	if (!haveHdrs)
+		return;
+	var indexRecords = pMsgbase.get_index();
+	if (!indexRecords)
+		return;
+
+	// Count the votes the same way get_all_msg_headers() does. In Synchronet, upvotes &
+	// downvotes share storage with the first 2 tally counts, so they always have the same
+	// values. That's done here too so that a message shows the same information no matter
+	// how its header was retrieved.
+	var voteTotals = {};
+	for (var i = 0; i < indexRecords.length; ++i)
+	{
+		var attr = indexRecords[i].attr;
+		// Only look at votes. Poll closures also have the vote bits set, along with MSG_POLL.
+		if ((attr & MSG_VOTE) == 0 || (attr & MSG_POLL) != 0)
+			continue;
+		var votedMsgNum = indexRecords[i].remsg;
+		if (!pMsgHdrs.hasOwnProperty(votedMsgNum))
+			continue;
+		if (!voteTotals.hasOwnProperty(votedMsgNum))
+		{
+			voteTotals[votedMsgNum] = { total_votes: 0, upvotes: 0, downvotes: 0, tally: [] };
+			for (var answerI = 0; answerI < MSG_POLL_MAX_ANSWERS; ++answerI)
+				voteTotals[votedMsgNum].tally.push(0);
+		}
+		var totals = voteTotals[votedMsgNum];
+		++totals.total_votes;
+		if ((attr & MSG_VOTE) == MSG_UPVOTE)
+			++totals.tally[0];
+		else if ((attr & MSG_VOTE) == MSG_DOWNVOTE)
+			++totals.tally[1];
+		else
+		{
+			for (var answerI = 0; answerI < MSG_POLL_MAX_ANSWERS; ++answerI)
+			{
+				if (indexRecords[i].votes & (1 << answerI))
+					++totals.tally[answerI];
+			}
+		}
+	}
+
+	for (var msgNum in voteTotals)
+	{
+		var msgHdr = pMsgHdrs[msgNum];
+		voteTotals[msgNum].upvotes = voteTotals[msgNum].tally[0];
+		voteTotals[msgNum].downvotes = voteTotals[msgNum].tally[1];
+		// Synchronet fills in header properties as they're accessed, and that would set
+		// these back to 0. Enumerating the header first makes it fill them all in now.
+		// Also, these properties are read-only, so they can't simply be assigned.
+		Object.keys(msgHdr);
+		for (var prop in voteTotals[msgNum])
+		{
+			Object.defineProperty(msgHdr, prop, {
+				value: voteTotals[msgNum][prop],
+				enumerable: true,
+				configurable: true,
+				writable: true
+			});
+		}
+	}
+}
+
 // Given a message header, this function gets/calculates the message's
 // upvotes, downvotes, and vote score, if that information is present.
 //
@@ -25776,13 +25969,28 @@ function clampUserSubScanPtrsToLastMsg(pSubCode, pLastMsgNum)
 //
 // Parameters:
 //  pSubCode: A sub-board internal code
-//  pMsgbase: Optional open MsgBase for the sub-board (avoids extra open; enables repair)
+//  pMsgbase: Optional open MsgBase for the sub-board (avoids extra open). If this isn't
+//            given, the sub-board's messagebase will be opened temporarily, since it's
+//            needed to check whether the last-read message still exists.
+//  pLastReadableMsgHdr: Optional - The header of the last readable message in the open
+//                       MsgBase (can be null if there isn't one), if already retrieved
 //
 // Return value: The message number to start newscan counting after
-function getEffectiveNewScanStartMsgNum(pSubCode, pMsgbase)
+function getEffectiveNewScanStartMsgNum(pSubCode, pMsgbase, pLastReadableMsgHdr)
 {
 	if (pSubCode == "mail" || typeof(msg_area.sub[pSubCode]) !== "object")
 		return 0;
+
+	if (pMsgbase == null || !pMsgbase.is_open)
+	{
+		var tmpMsgbase = new MsgBase(pSubCode);
+		if (tmpMsgbase.open())
+		{
+			var startMsgNum = getEffectiveNewScanStartMsgNum(pSubCode, tmpMsgbase);
+			tmpMsgbase.close();
+			return startMsgNum;
+		}
+	}
 
 	var subObj = msg_area.sub[pSubCode];
 
@@ -25790,7 +25998,7 @@ function getEffectiveNewScanStartMsgNum(pSubCode, pMsgbase)
 	{
 		var lastReadableMsgHdr = null;
 		if (pMsgbase != null && pMsgbase.is_open)
-			lastReadableMsgHdr = getLastReadableMsgHdrInMsgbase(pMsgbase, pSubCode);
+			lastReadableMsgHdr = (pLastReadableMsgHdr !== undefined ? pLastReadableMsgHdr : getLastReadableMsgHdrInMsgbase(pMsgbase, pSubCode));
 		else
 			lastReadableMsgHdr = getLastReadableMsgHdrInSubBoard(pSubCode);
 		if (lastReadableMsgHdr != null)
@@ -25804,7 +26012,7 @@ function getEffectiveNewScanStartMsgNum(pSubCode, pMsgbase)
 	var lastReadableNum = 0;
 	if (pMsgbase != null && pMsgbase.is_open)
 	{
-		var lastHdr = getLastReadableMsgHdrInMsgbase(pMsgbase, pSubCode);
+		var lastHdr = (pLastReadableMsgHdr !== undefined ? pLastReadableMsgHdr : getLastReadableMsgHdrInMsgbase(pMsgbase, pSubCode));
 		if (lastHdr != null)
 			lastReadableNum = lastHdr.number;
 	}
@@ -25820,7 +26028,8 @@ function getEffectiveNewScanStartMsgNum(pSubCode, pMsgbase)
 	// last_read ahead of scan_ptr: treat messages through last_read as already seen.
 	if (lastRead > 0 && !msgNumIsLatestMsgSpecialVal(lastRead) && lastRead > scanPtr)
 	{
-		var lastReadValid = true;
+		// Don't change scan_ptr if the last-read message can't be verified to exist
+		var lastReadValid = false;
 		if (pMsgbase != null && pMsgbase.is_open)
 			lastReadValid = (absMsgNumToIdxWithMsgbaseObj(pMsgbase, lastRead) >= 0);
 		if (lastReadValid)
@@ -25851,6 +26060,48 @@ function repairUserScanPtrIfBehindLastRead(pSubCode, pLastRead)
 	}
 }
 
+// Gets the index records for a range of messages in a messagebase, without any vote
+// records. This uses whichever way is faster: Calling get_msg_index() for each message
+// is fast for a few messages but very slow for many, and get_index() gets the whole
+// index with one call, which takes longer the larger the messagebase is.
+//
+// Parameters:
+//  pMsgbase: An open MsgBase object
+//  pStartIdx: The index (offset) of the first message
+//  pEndIdx: One past the index (offset) of the last message
+//
+// Return value: An array of index records
+function getNonVoteIndexRecords(pMsgbase, pStartIdx, pEndIdx)
+{
+	var records = [];
+	var numRecords = pEndIdx - pStartIdx;
+	if (numRecords < 1)
+		return records;
+
+	if (numRecords == 1 || numRecords * 500 < pMsgbase.total_msgs)
+	{
+		for (var i = pStartIdx; i < pEndIdx; ++i)
+		{
+			var indexRecord = pMsgbase.get_msg_index(true, i, false); // false: Don't include votes
+			if (indexRecord != null)
+				records.push(indexRecord);
+		}
+	}
+	else
+	{
+		var allRecords = pMsgbase.get_index();
+		if (allRecords != null)
+		{
+			for (var i = pStartIdx; i < pEndIdx && i < allRecords.length; ++i)
+			{
+				if ((allRecords[i].attr & MSG_VOTE) == 0)
+					records.push(allRecords[i]);
+			}
+		}
+	}
+	return records;
+}
+
 // Counts readable messages in an open messagebase with message numbers greater
 // than pStartMsgNum, up through the last readable message in the sub-board.
 //
@@ -25858,9 +26109,11 @@ function repairUserScanPtrIfBehindLastRead(pSubCode, pLastRead)
 //  pMsgbase: An open MsgBase object
 //  pSubCode: The internal code of the sub-board
 //  pStartMsgNum: Count messages after this absolute message number
+//  pLastReadableMsgHdr: Optional - The header of the last readable message in the
+//                       messagebase (can be null if there isn't one), if already retrieved
 //
 // Return value: The number of new readable messages
-function countNewReadableMsgsSinceMsgNum(pMsgbase, pSubCode, pStartMsgNum)
+function countNewReadableMsgsSinceMsgNum(pMsgbase, pSubCode, pStartMsgNum, pLastReadableMsgHdr)
 {
 	if (pMsgbase == null || !pMsgbase.is_open)
 		return 0;
@@ -25869,19 +26122,17 @@ function countNewReadableMsgsSinceMsgNum(pMsgbase, pSubCode, pStartMsgNum)
 	if (typeof(pStartMsgNum) !== "number" || pStartMsgNum < 0)
 		return 0;
 
-	var lastReadableMsgHdr = getLastReadableMsgHdrInMsgbase(pMsgbase, pSubCode);
+	var lastReadableMsgHdr = (pLastReadableMsgHdr !== undefined ? pLastReadableMsgHdr : getLastReadableMsgHdrInMsgbase(pMsgbase, pSubCode));
 	if (lastReadableMsgHdr == null || lastReadableMsgHdr.number <= pStartMsgNum)
 		return 0;
 
+	// If the starting message doesn't exist, this will be -1, so this will look at all messages
 	var startMsgIdx = absMsgNumToIdxWithMsgbaseObj(pMsgbase, pStartMsgNum);
-	if (startMsgIdx < 0)
-		startMsgIdx = -1;
-
+	var indexRecords = getNonVoteIndexRecords(pMsgbase, startMsgIdx + 1, lastReadableMsgHdr.offset + 1);
 	var count = 0;
-	for (var i = startMsgIdx + 1; i <= lastReadableMsgHdr.offset; ++i)
+	for (var i = 0; i < indexRecords.length; ++i)
 	{
-		var msgIndex = pMsgbase.get_msg_index(true, i, false);
-		if (msgIndex != null && msgIndex.number > pStartMsgNum && isReadableMsgHdr(msgIndex, pSubCode))
+		if (indexRecords[i].number > pStartMsgNum && isReadableMsgHdr(indexRecords[i], pSubCode))
 			++count;
 	}
 	return count;
@@ -25893,6 +26144,8 @@ function countNewReadableMsgsSinceMsgNum(pMsgbase, pSubCode, pStartMsgNum)
 //
 // Parameters:
 //  pSubCode: A sub-board internal code
+//  pMsgbase: Optional open MsgBase for the sub-board. If this isn't given, the
+//            sub-board's messagebase will be opened temporarily.
 //
 // Return value: The user's scan_ptr value or the message number of the
 //               last readable message in the sub-board
@@ -26541,6 +26794,19 @@ function searchTypeSkipsScanPtrAdvance(pSearchType)
 	        pSearchType == SEARCH_ALL_TO_USER_SCAN);
 }
 
+// Returns whether reading a message should advance the user's scan_ptr. SCAN_NEW never has
+// SCAN_TOYOU set, so a leftover to-you search type must not block scan_ptr during a newscan.
+//
+// Parameters:
+//  pSearchType: The current search type
+//  pDoingNewscan: Boolean - Whether or not a newscan is being done
+//
+// Return value: Boolean - Whether or not reading a message should advance scan_ptr
+function readingAdvancesScanPtr(pSearchType, pDoingNewscan)
+{
+	return (pDoingNewscan || !searchTypeSkipsScanPtrAdvance(pSearchType));
+}
+
 // Advances the user's scan_ptr for a sub-board to pMsgNum if appropriate.
 function advanceUserScanPtrForMsgRead(pSubCode, pMsgNum)
 {
@@ -26599,8 +26865,7 @@ function updateScanPtrAndOrLastRead(pSubCode, pMsgHdr, pDoingMsgScan, pSearchTyp
 	msg_area.sub[pSubCode].last_read = msgNum;
 
 	// readmsgs.cpp: if (ptr < msgNum && !(mode & SCAN_TOYOU)) ptr = msgNum
-	// SCAN_NEW never has SCAN_TOYOU set; stale searchType must not block ptr during newscan.
-	if (doingNewscan || !searchTypeSkipsScanPtrAdvance(searchType))
+	if (readingAdvancesScanPtr(searchType, doingNewscan))
 		advanceUserScanPtrForMsgRead(pSubCode, msgNum);
 }
 
@@ -26852,7 +27117,7 @@ function replaceAtCodesAndRemoveCRLFs(pText)
 	return formattedText;
 }
 
-function getLatestPostTimeWithMsgbase(pMsgbase, pLastImportedMsgShowImportTime, pSubCode)
+function getLatestPostTimeWithMsgbase(pMsgbase, pLastImportedMsgShowImportTime, pSubCode, pLastReadableMsgHdr)
 {
 	if (typeof(pMsgbase) !== "object")
 		return 0;
@@ -26863,7 +27128,8 @@ function getLatestPostTimeWithMsgbase(pMsgbase, pLastImportedMsgShowImportTime, 
 	if (pMsgbase.total_msgs > 0)
 	{
 		var msgIdx = pMsgbase.total_msgs - 1;
-		var msgHeader = pMsgbase.get_msg_header(true, msgIdx, false);
+		// Use the last readable message's header, if it was given
+		var msgHeader = (pLastReadableMsgHdr ? pLastReadableMsgHdr : pMsgbase.get_msg_header(true, msgIdx, false));
 		while (!isReadableMsgHdr(msgHeader, pSubCode) && (msgIdx >= 0))
 		{
 			// TODO: I think we should be able to call get_msg_header() and get valid vote information,
