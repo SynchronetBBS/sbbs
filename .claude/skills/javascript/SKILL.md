@@ -1358,15 +1358,17 @@ the one an older install lacks.
   `main.ini` at an older checkout (a `git worktree` of `origin/master`), create
   its `temp/`, and run `jsexec -c <that ctrl> -n exec/tests/<cat>/x.js`.
   Under jsexec, stock-library bare names (`sbbsdefs.js`) are fine; only
-  files new in the change are at risk. **Under jsdoor no bare name resolves,
-  stock or new** (next section).
+  files new in the change are at risk. **Under jsdoor without `-i exec/load`,
+  no bare name resolves, stock or new** (next section).
 
 ### Tests under jsdoor: bare names fail, so skip terminal-server tests there
 
-The `jsdoor-testsuite` CI job runs `SBBSCTRL=./ctrl <build>/jsdoor -S -f
-exec/tests/test.js` from a fresh `ci-test` tree. jsdoor cannot resolve a
-library by bare name at all, so `require("sbbsdefs.js", ...)` or
-`load("smbdefs.js")` throws `can't open sbbsdefs.js: No such file or
+The `jsdoor-testsuite` CI job runs `SBBSCTRL=./ctrl <build>/jsdoor -S
+-i exec/load -f exec/tests/test.js` from a fresh `ci-test` tree. jsdoor's exec
+directory is its current directory, so it looks for libraries in `load/`, not
+`exec/load/`; the `-i exec/load` lets the CI job find them by bare name. Load
+by path anyway, so that tests also run without it. Without `-i`,
+`require("sbbsdefs.js", ...)` or `load("smbdefs.js")` throws `can't open sbbsdefs.js: No such file or
 directory`. That includes the bare `require()`s **inside the module under
 test**: `login.js`, `newuser_info.js` and `load/user_info_prompts.js` all do
 it, so loading one of them by path from the test doesn't help.
@@ -1393,7 +1395,7 @@ T=<scratch>/ci && rm -rf $T && mkdir -p $T && cd $T
 cp -r ~/sbbs/ctrl ctrl && cp -rL ~/sbbs/exec exec
 B=~/sbbs/src/sbbs3/gcc.linux.x64.exe.debug   # a build dir with both jsexec and jsdoor
 SBBSCTRL=./ctrl $B/jsexec -U -S -f exec/tests/test.js <cat>
-SBBSCTRL=./ctrl $B/jsdoor -S -f exec/tests/test.js <cat>
+SBBSCTRL=./ctrl $B/jsdoor -S -i exec/load -f exec/tests/test.js <cat>
 ```
 
 `cp -rL` turns symlinks into files, so `file_islink.js` fails in that copy

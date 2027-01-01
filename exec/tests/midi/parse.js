@@ -1,6 +1,6 @@
 // Test midi_lib.js: running status, tempo changes, merged tracks, and the melody
 
-var midi = load({}, "midi_lib.js");
+var midi = load({}, js.exec_dir + "../../load/midi_lib.js");
 
 function str(bytes)
 {
