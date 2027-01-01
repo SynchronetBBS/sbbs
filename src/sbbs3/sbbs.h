@@ -288,7 +288,7 @@ public:
 	char	rlogin_term[TELNET_TERM_MAXLEN+1]{};	/* RLogin passed terminal type/speed (e.g. "xterm/57600") */
 	// Available only until the login module's first login() call or its return.
 	struct pending_login_t {
-		uint number;
+		int  number;
 		char alias[LEN_ALIAS + 1];
 	} pending_login{};
 
