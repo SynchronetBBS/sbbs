@@ -1,6 +1,6 @@
                                    SlyVote
-                                 Version 1.17
-                           Release date: 2026-10-18
+                                 Version 1.18
+                           Release date: 2027-01-01
 
                                      by
 
@@ -43,6 +43,7 @@ along with the latest JavaScript files for Synchronet, such as the following:
 - dd_lightbar_menu.js
 - smbdefs.js
 - avatar_lib.js
+- rip_lib.js and rip_scrollbar.js (for the RIP interface)
 - Possibly other JavaScript files
 
 SlyVote requiers Synchronet 3.17 or newer, since SlyVote makes use of the
@@ -51,6 +52,14 @@ Synchronet 3.17.
 
 SlyVote also requires an ANSI terminal, since SlyVote makes use of lightbar
 menus which do cursor movement, etc.
+
+If the user's terminal supports RIP (Remote Imaging Protocol) graphics, SlyVote
+automatically uses a graphical interface instead, with a look inspired by BeOS
+and Haiku.  It has the same features as the ANSI interface, and can be used with
+the keyboard or a mouse.  One terminal that supports RIP is SyncTERM, where RIP
+is a setting for each BBS in its dialing directory.  There is nothing to
+configure for this in SlyVote.  If slyvote_rip.js is missing or can't be loaded,
+SlyVote will use the ANSI interface.
 
 Since SlyVote makes use of Synchronet's messagebase, SlyVote can be configured
 to use one or more of your message sub-boards to work with.  If more than one
@@ -79,6 +88,12 @@ configuration files are stored in sbbs/data/user, with the filenames in the
 format <user number>.slyvote.cfg.  The user number is 0-padded up to 4 digits.
 For example, user 1 would be 0001.slyvote.cfg.
 
+When a poll is created, the user can choose who can see its results: Everyone,
+only people who have voted in it, everyone after the poll is closed, or only the
+person who posted it.  SlyVote follows that setting when showing poll results
+and stats.  The person who posted a poll can always see its results, and sysops
+can always see the results of polls that were posted on their BBS.
+
 SlyVote's look and feel was initially based on DCT Vote, a voting booth door
 which was available in the 1990s.
 
@@ -96,9 +111,13 @@ Setting up SlyVote
 SlyVote is comprised of the following files:
 1. slyvote.js             The SlyVote script
 
-2. slyvote.cfg            The SlyVote configuration file
+2. slyvote_rip.js         The interface for RIP terminals.  This is loaded by
+                          slyvote.js when needed, so it must be in the same
+                          directory.
 
-3. slyv_cfg.js            A menu-driven configuration program for SlyVote. As an
+3. slyvote.cfg            The SlyVote configuration file
+
+4. slyv_cfg.js            A menu-driven configuration program for SlyVote. As an
                           alternative to editing slyvote.cfg, this configurator
                           can be run at the command prompt in the SlyVote
                           directory with the following command:
@@ -211,7 +230,8 @@ startupSubBoardCode                   Optional: An internal sub-board code for
 
 5. Notes for sysops
 ===================
-For sysops, polls can be deleted when viewing results from SlyVote.
+For sysops, polls can be deleted when viewing results from SlyVote.  Other users
+can delete their own polls in sub-boards that allow users to delete messages.
 
 SlyVote uses the following lines from Synchronet's text.dat file (located in
 the sbbs/ctrl directory):
