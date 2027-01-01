@@ -47,6 +47,7 @@ function load_options()
 		header: "\r\n\r\n",
 		footer: "",
 		background: "",
+		background_font_height: 16,
 		row: 0,
 		margin: "",
 		align: "center",
@@ -124,6 +125,7 @@ var custom_colors = {};	// those that the "palette" option changes
 var fading_in = 0;	// the menu is being drawn in the dark: milliseconds to fade it in
 var image_shown = null;	// the background whose colors SyncTERM has now, see image_colors()
 var image_dark = false;	// and they're all black
+var font_size = null;	// the terminal's, see get_font_size()
 var backgrounds = {};	// those found, see show_background()
 var buffers_used = 0;	// of SyncTERM's, see background_saved()
 
@@ -160,6 +162,32 @@ function read_palette(entries, timeout)
 	if(input)	// typed ahead
 		console.ungetkeys(input);
 	return found < entries.length ? null : result;
+}
+
+// The size of the terminal's font (its character cells) in pixels: 0 if it
+// doesn't report it
+function get_font_size()
+{
+	if(font_size)
+		return font_size;
+	font_size = { width: 0, height: 0 };
+	var input = "";
+	// Every terminal answers the 2nd question: no need to wait for one that
+	// doesn't answer the 1st. (SyncTERM has its own, CSI t sets colors there)
+	console.write((console.cterm_version > 0 ? "\x1b[=3n" : "\x1b[16t") + "\x1b[5n");
+	while(!/\x1b\[0n/.test(input)) {
+		var ch = console.inkey(K_CTRLKEYS, 3000);
+		if(!ch)
+			break;
+		input += ch;
+	}
+	input = input.replace(/\x1b\[(?:=3|6);(\d+);(\d+)[nt]/, function(report, height, width) {
+		font_size = { width: Number(width), height: Number(height) };
+		return "";
+	}).replace("\x1b[0n", "");
+	if(input)	// typed ahead
+		console.ungetkeys(input);
+	return font_size;
 }
 
 function write_palette(colors)
@@ -458,6 +486,24 @@ function load_sixel(path)
 	return start < 0 || end < 0 ? undefined : data.substring(start, end + 2);
 }
 
+// The image's size in pixels, from its raster attributes: 0 if it has none
+function sixel_size(image)
+{
+	var match = image.match(/^\x1bP[0-9;]*q\s*"(\d+);(\d+);(\d+);(\d+)/);
+
+	return match ? { width: match[2] * match[3], height: match[1] * match[4] } : { width: 0, height: 0 };
+}
+
+// Is this image no larger than the screen, or cut off by less than a character?
+function sixel_fits(image)
+{
+	var font = get_font_size();
+	var size = sixel_size(image);
+
+	return !font.width || !font.height
+		|| (size.width < (console.screen_columns + 1) * font.width && size.height < (console.screen_rows + 1) * font.height);
+}
+
 // A .bin file's size is in its SAUCE record: 80 columns if it doesn't have one
 function load_bin(path)
 {
@@ -475,13 +521,17 @@ function find_background(name)
 {
 	var path;
 	var result;
+	var too_large;
 
 	if(/[*?]/.test(name))
 		name = random_picture(name);
 	if(console.sixel && (path = picture_file(name, "sixel"))) {
-		if((result = load_sixel(path)))
-			return { sixel: result };
-		log(LOG_WARNING, "matrix: not a Sixel image: " + path);
+		if((result = load_sixel(path))) {
+			if(sixel_fits(result))
+				return { sixel: result };
+			too_large = { sixel: result };
+		} else
+			log(LOG_WARNING, "matrix: not a Sixel image: " + path);
 	}
 	if((path = picture_file(name, "bin"))) {
 		if((result = load_bin(path)))
@@ -490,6 +540,8 @@ function find_background(name)
 	}
 	if(bbs.menu_exists(name))
 		return { menu: name };
+	if(too_large)
+		return too_large;
 	log(LOG_WARNING, "matrix: background not found: " + name);
 	return {};
 }
@@ -586,6 +638,23 @@ function placement(name)
 	return String(placing_form && options["form_" + name] !== undefined ? options["form_" + name] : options[name]);
 }
 
+// The screen row that's at the same place on the background, if that's an image,
+// as 'row' is with a font of the height that the options were chosen for
+function image_row(row)
+{
+	var height = parseInt(options.background_font_height, 10) || 0;
+
+	if(row < 2 || height < 1 || !get_background(placing_form ? form_background() : options.background).sixel)
+		return row;
+	return Math.round((row - 1) * height / (get_font_size().height || height)) + 1;
+}
+
+// The "row" option as a screen row, if it isn't negative
+function box_row()
+{
+	return image_row(parseInt(placement("row"), 10) || 0);
+}
+
 // The top row of a box that's placed from the bottom of the screen (a negative
 // "row" option), 'height' rows with those below it
 function bottom_row(height)
@@ -597,7 +666,7 @@ function bottom_row(height)
 // (with the one that the cursor is left on), to place it from the bottom.
 function show_header(height)
 {
-	var row = parseInt(placement("row"), 10) || 0;
+	var row = box_row();
 
 	console.putmsg(options.header, print_mode());
 	if(row < 0)
@@ -659,6 +728,8 @@ function hint_row()
 		return 0;
 	if(row < 0)
 		row += console.screen_rows + 1;
+	else
+		row = image_row(row);
 	return Math.max(1, Math.min(row, console.screen_rows));
 }
 
@@ -925,11 +996,11 @@ function form_covers_menu(item)
 	// (a long title, or corners, can make the menu's box wider than its items)
 	var menu_width = Math.max(menu_box.width, text_width(box_title()) + 10);
 	var menu_left = indent(menu_width);
-	var menu_row = parseInt(placement("row"), 10) || 0;
+	var menu_row = box_row();
 	placing_form = true;
 	var width = form_width();
 	var left = indent(width);
-	var row = parseInt(placement("row"), 10) || 0;
+	var row = box_row();
 	if(row < 0)
 		row = bottom_row(form_rows());
 	else if(row == menu_row)	// (0: below the header, as the menu is)
