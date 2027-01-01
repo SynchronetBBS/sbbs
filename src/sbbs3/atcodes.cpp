@@ -536,7 +536,7 @@ static bool atcode_acts(const char* sp)
 	static const char* const codes[] = {
 		"SHOW", "HOT", "CLEAR_HOT", "RAINBOW", "PETGRFX", "MUSICOFF", "SOUNDOFF",
 		"CLS", "CLEAR", "CLEAR_NOPAUSE", "GETDIM", "GETKEY", "CONTINUE",
-		"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
+		"PAUSE", "MORE", "ENTER", "WAIT", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
 		"EARLYPAUSE",
 		"WHO", "HANGUP", "LOGOFF", "PUSHXY", "POPXY", "HOME",
 		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS", "FADEIN", "FADEOUT", "PULSE",
@@ -1524,8 +1524,18 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return nulstr;
 	}
 
-	if (!strcmp(sp, "PAUSE") || !strcmp(sp, "MORE") || !strcmp(sp, "ENTER")) { // ENTER (Wildcat!)
+	if (strcmp(sp, "PAUSE") == 0) {
 		pause();
+		return nulstr;
+	}
+
+	if (strcmp(sp, "MORE") == 0) { // PCBoard: the same prompt as when the screen is full
+		pause(/* set_abort: */ !output_noabort, /* more: */ true);
+		return nulstr;
+	}
+
+	if (strcmp(sp, "ENTER") == 0 || strcmp(sp, "WAIT") == 0) { // ENTER (Wildcat!), WAIT (PCBoard)
+		pause(/* set_abort: */ false);
 		return nulstr;
 	}
 
@@ -2268,22 +2278,30 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	const int noscroll = (pmode == nullptr) ? 0 : (*pmode & P_NOSCROLL);
 	if (!strncmp(sp, "MENU:", 5)) {
+		text_included = true;
 		menu(sp + 5, noscroll);
+		text_included = false;  // if nothing was displayed
 		return nulstr;
 	}
 
 	if (!strncmp(sp, "CONDMENU:", 9)) {
+		text_included = true;
 		menu(sp + 9, P_NOERROR | noscroll);
+		text_included = false;  // if nothing was displayed
 		return nulstr;
 	}
 
 	if (!strncmp(sp, "TYPE:", 5)) {
+		text_included = true;
 		printfile(cmdstr(sp + 5, nulstr, nulstr, str, maxlen, EX_UNSPECIFIED), P_MODS | noscroll);
+		text_included = false;  // if nothing was displayed
 		return nulstr;
 	}
 
 	if (!strncmp(sp, "INCLUDE:", 8)) {
+		text_included = true;
 		printfile(cmdstr(sp + 8, nulstr, nulstr, str, maxlen, EX_UNSPECIFIED), P_OPENCLOSE | P_NOCRLF | P_SAVEATR | P_MODS | noscroll);
+		text_included = false;  // if nothing was displayed
 		return nulstr;
 	}
 

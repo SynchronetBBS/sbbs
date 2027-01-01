@@ -84,6 +84,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 	uint             sys_status_sav = sys_status;
 	enum output_rate output_rate = term->cur_output_rate;
 	wrap_indent_scope indent_scope(wrap_indent);
+	text_displayed_scope displayed_scope(text_displayed, text_included);
 
 	attr_sp = 0;  /* clear any saved attributes */
 	tmpatr = curatr;  /* was lclatr(-1) */
@@ -1035,7 +1036,7 @@ static bool box_unboxable(const char* p, size_t len, int mode)
 {
 	static const char* codes[] = { "@CLS@", "@CLEAR@", "@CLEAR_NOPAUSE@", "@HOME@", "@GOTOXY:", "@POS:"
 		                           , "@UP:", "@DOWN:", "@LEFT:", "@RIGHT:", "@PUSHXY@", "@POPXY@", "@CLR2EOS@"
-		                           , "@PAUSE@", "@MORE@", "@ENTER@"
+		                           , "@PAUSE@", "@MORE@", "@ENTER@", "@WAIT@"
 		                           , "@INCLUDE:", "@MENU:", "@CONDMENU:", "@TYPE:", "@EXEC:", "@EXEC_XTRN:", "@MOD:" };
 	const char*        end = p + len;
 
@@ -1442,7 +1443,6 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 	unsigned             col = term->column;
 	uint                 l = 0;
 	uint                 ansi_start = 0; // offset of the control sequence being parsed
-	uint                 lines_printed = 0;
 	struct mouse_hotspot hot_spot = {};
 	struct lightbar      bar = {};
 	bool                 bar_open = false;
@@ -1512,6 +1512,13 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			center_indent = true;
 		}
 	}
+	// After a clear-screen: whether to ignore an abort at the pause before it, because this text
+	// can't be aborted, or nothing visible of it (or of the file) was displayed yet: that was the
+	// pause for what was displayed earlier.
+	auto ignore_clear_abort = [&](bool was_tos) {
+		return term->row == 0 && !was_tos && (sys_status & SS_ABORT)
+		       && ((mode & P_NOABORT) || !text_displayed);
+	};
 
 	while (l < len && (mode & P_NOABORT || !msgabort()) && online) {
 		if (l == clear_eol) {
@@ -1657,12 +1664,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					if (org_cols) {
 						if (term->column > (org_cols - 1)) {
 							term->newline(1, /* no_bg_attr */true);
-							++lines_printed;
 						}
 					} else {
 						if (term->column >= (cols - 1)) {
 							term->newline(1, /* no_bg_attr */true);
-							++lines_printed;
 						}
 					}
 				}
@@ -1753,12 +1758,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					if (box.line_open) {
 						box_line_end();
 						term->newline(1, /* no_bg_attr: */ true);
-						++lines_printed;
 					}
 					if (str[l + 1] == '?' && !box.last_blank) {
 						box_line_end();
 						term->newline(1, /* no_bg_attr: */ true);
-						++lines_printed;
 					}
 				}
 				l += 2;
@@ -1766,7 +1769,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			else {
 				bool was_tos = (term->row == 0);
 				ctrl_a(str[l + 1]);
-				if (term->row == 0 && !was_tos && (sys_status & SS_ABORT) && !lines_printed) /* Aborted at (auto) pause prompt (e.g. due to CLS)? */
+				if (ignore_clear_abort(was_tos))
 					clearabort();                /* Clear the abort flag (keep displaying the msg/file) */
 				l += 2;
 			}
@@ -2228,8 +2231,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				}
 				if (strncmp(str + l, "@CLEAR@", 7) == 0 || strncmp(str + l, "@CLEAR_NOPAUSE@", 15) == 0) {
 					bool autopause = str[l + 6] == '@';
+					bool was_tos = (term->row == 0);
 					cls(autopause);
-					clearabort();
+					if ((mode & P_NOABORT) || ignore_clear_abort(was_tos))
+						clearabort();
 					l += autopause ? 7 : 15;
 					// The line break after @CLEAR@, or after the codes that
 					// display nothing (e.g. @BARATTR:...@, Ctrl-A) that follow it
@@ -2422,7 +2427,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if ((mode & P_NOSCROLL) && noscroll_stopped)    // by a file it displayed
 					return '@';
 				l += i;                   /* i is length of code string */
-				if (term->row > 0 && !was_tos && (sys_status & SS_ABORT) && !lines_printed)  /* Aborted at (auto) pause prompt (e.g. due to CLS)? */
+				if ((mode & P_NOABORT) || ignore_clear_abort(was_tos))
 					clearabort();                /* Clear the abort flag (keep displaying the msg/file) */
 				if (i) {                 /* if valid string, go to top */
 					just_in_word = true;
@@ -2452,8 +2457,12 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			if (mode & P_PETSCII) {
 				if (term->charset() == CHARSET_PETSCII) {
 					term_out(str[l]);
-				} else
+				} else {
+					bool was_tos = (term->row == 0);
 					petscii_to_ansibbs(str[l]);
+					if ((uchar)str[l] == PETSCII_CLEAR && ignore_clear_abort(was_tos))
+						clearabort();
+				}
 			} else if ((str[l] & 0x80) && (mode & P_UTF8)) {
 				if (term->charset() == CHARSET_UTF8)
 					term_out(str[l]);
@@ -2467,7 +2476,6 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if (box.active && !(console & CON_ECHO_OFF))
 					box_line_end();
 				term->newline(1, /* no_bg_attr */ box.active || (mode & P_WRAP));
-				++lines_printed;
 				skip++;
 			} else if (str[l] == '\n') {
 				if (exatr) {
@@ -2477,12 +2485,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if (box.active && !(console & CON_ECHO_OFF))
 					box_line_end();
 				term->newline(1, /* no_bg_attr */ box.active || (mode & P_WRAP));
-				++lines_printed;
 			} else {
 				if (!(mode & P_NOABORT) && aborted_at_pause(str[l]))
 					continue;
 				uint atr = curatr;
+				bool was_tos = (term->row == 0);
 				outchar(str[l]);
+				if (str[l] == FF && ignore_clear_abort(was_tos))
+					clearabort();
 				if (justifying) {   // widen the gap after a word to fill the line
 					if (str[l] != ' ')
 						just_in_word = true;

@@ -187,6 +187,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		uint             tmpatr = curatr;
 		uint             orgcon = console;
 		putmsg_layout    org_layout = layout;   // each line is a putmsgfrag(): keep the file's layout between them
+		text_displayed_scope displayed_scope(text_displayed, text_included);
 
 		attr_sp = 0;    /* clear any saved attributes */
 		off_t*           offset = nullptr;

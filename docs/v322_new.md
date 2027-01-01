@@ -1648,13 +1648,25 @@
   - `PRODESC` (= `PROTNAME` / `PROTOCOL`)
   - `CONFNAME` (= `CONF`)
   - `CURMSGNUM` (= `MSG_NUM`)
+  - `WAIT` (= `ENTER`)
 - New Wildcat! @-code aliases (issue #941):
   - `ACCBAL` (= `CREDITS`)
   - `USERID` (= `USERNUM`)
   - `CALLID` (= `CID`)
   - `CONNECT` (= `CONN`)
   - `ID` (= `QWKID`)
-  - `ENTER` (approximate alias of `PAUSE`)
+  - `ENTER` (like `PAUSE`, but the displayed file can't be aborted there)
+- `@MORE@` now displays the screen-full pause's prompt (`MorePrompt`), as in
+  PCBoard, rather than `[Hit a key]`
+- Typing N or Q at a `@PAUSE@` or `@MORE@` now aborts the displayed file
+  wherever the code is in it, unless the file can't be aborted (it was
+  ignored on the file's first line, or on any line of a file displayed line
+  by line)
+- Typing N or Q at the pause before a clear-screen (`@CLS@`, `@CLEAR@`,
+  Ctrl-A L, a form feed, or a PETSCII clear code on a non-PETSCII terminal)
+  stops the displayed file, unless nothing visible of it was displayed yet
+  (e.g. a menu file that starts with a clear-screen), in which case it is
+  displayed
 - New conditional display @-codes: `@IF:ars@` / `@ELSEIF:ars@` /
   `@ELSE@` / `@ENDIF@`, with `@IFSEC=ars@` as the Wildcat!-compatible
   alias of `@IF:ars@` (issues #941, #1491)

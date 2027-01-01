@@ -553,6 +553,18 @@ public:
 	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false, bool current = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
+	bool text_displayed = false;    // anything visible of the text or file putmsg() or printfile() is displaying
+	bool text_included = false;     // the next text or file displayed is a part of the current one (e.g. @INCLUDE@)
+	struct text_displayed_scope {
+		bool& displayed;
+		bool  saved;
+		text_displayed_scope(bool& d, bool& included) : displayed(d), saved(d) {
+			if (!included)
+				displayed = false;
+			included = false;
+		}
+		~text_displayed_scope() { displayed = displayed || saved; }
+	};
 	// The layout of the text putmsg() is displaying, set by @WIDTH:n@, @MARGIN:l[,r]@,
 	// @ALIGN:...@ and @BLOCK:...@ (#1506)
 	struct putmsg_layout {
