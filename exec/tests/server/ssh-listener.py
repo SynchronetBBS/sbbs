@@ -47,11 +47,15 @@ def create_bbs(root, jsexec):
     (ctrl / 'sockopts.ini').write_text('[ssh]\nREUSEADDR=true\n')
     script = '''var u=system.new_user("SSH Test");
 if (!u || u.number!==1) throw new Error("expected first test account");
-u.security.level=50; u.security.password="TESTPASS";'''
+u.security.level=50; u.security.password="TESTPASS";
+u=system.new_user("SSH Sysop");
+if (!u || u.number!==2) throw new Error("expected second test account");
+u.security.level=90; u.security.password="TESTPASS";'''
     subprocess.run([jsexec, '-n', '-c', ctrl, '-r', script], check=True, cwd=root)
     shutil.copyfile(LEGACY, ctrl / 'cryptlib.key')
     subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', root / 'userkey'], check=True)
-    shutil.copyfile(root / 'userkey.pub', root / 'data/user/0001.sshkeys')
+    for number in (1, 2):
+        shutil.copyfile(root / 'userkey.pub', root / f'data/user/{number:04d}.sshkeys')
 
 
 @contextlib.contextmanager
@@ -238,22 +242,29 @@ def full_login(root, sbbs, port, command, baja=None):
     (root / 'text/answer.asc').write_bytes(b'Test answer screen\r\n')
     (root / 'mods/testlogoff.js').write_text(
         'if (bbs.pending_login !== null) throw new Error("Still pending after login");\n'
-        'console.writeln("Logged on as " + user.alias); bbs.hangup();')
+        'require("sbbsdefs.js", "SS_FASTLOGON");\n'
+        'console.writeln("Logged on as " + (bbs.sys_status & SS_FASTLOGON ? "!" : "") + user.alias); bbs.hangup();')
     # The mutable protocol username must not change the authenticated alias.
     wrapper = root / 'mods/login.js'
     wrapper.write_text(
         'bbs.rlogin_name = ""; bbs.pending_login = null;\n'
         'var pending = bbs.pending_login;\n'
-        'if (!(pending instanceof User) || pending.number !== 1 || pending.alias !== "SSH Test")\n'
+        'if (!(pending instanceof User) || pending.alias !== [null, "SSH Test", "SSH Sysop"][pending.number])\n'
         '    throw new Error("Missing authenticated user");\n'
         'if (bbs.pending_login !== pending) throw new Error("Not the same object");\n'
         'load(system.exec_dir + "login.js");')
 
-    def check_output(source, send, enabled, menu=None, entered=(b'Login: SSH Test', b'Password: ********')):
+    def check_output(source, send, enabled, name=b'SSH Test', menu=None, entered=None):
+        if entered is None:
+            entered = (b'Login: ' + name, b'Password: ********')
         output = bytearray()
         prompts = [(b'\x1b[6n', b'\x1b[24;80R')]
         if menu:
             prompts.append((menu, b'\r'))  # Choose the highlighted item
+        system_password = name.lstrip(b'!') == b'SSH Sysop'
+        if system_password:
+            # Direct logins ask before terminal detection, full logins after the user password.
+            prompts.insert(len(prompts) if enabled else 0, (b'SY: ', b'TestSystem\r'))
         while select.select([source], [], [], 10)[0]:
             chunk = os.read(source.fileno(), 4096)
             if not chunk:
@@ -262,8 +273,17 @@ def full_login(root, sbbs, port, command, baja=None):
             if prompts and prompts[0][0] in output:
                 send(prompts.pop(0)[1])
         text = re.sub(rb'\x1b\[[0-9;]*m', b'', output)
-        assert text.count(b'Logged on as SSH Test') == 1, text[-300:]
-        assert b'TESTPASS' not in text
+        assert text.count(b'Logged on as ' + name) == 1, text[-300:]
+        assert b'TESTPASS' not in text and b'TESTSYSTEM' not in text.upper()
+        assert text.count(b'SY: ') == int(system_password), text[-300:]
+        if system_password:
+            if not enabled:
+                assert text.index(b'SY: ') < text.index(b'\x1b[0c'), text
+            elif menu:  # The matrix moves to the first row below the form, as for a typed password.
+                rows = 3 if b'Fast logon' in text else 2
+                assert entered[-1] + b'\r\n' * rows + b'\x1b[JSY: ' in text, text[-300:]
+            else:
+                assert entered[-1] + b'\r\nSY: ' in text, text[-300:]
         for line in (b'Test answer screen', *entered):
             assert text.count(line) == int(enabled), text[-300:]
         assert text.count(b'Copyright ') == 1, text
@@ -275,12 +295,13 @@ def full_login(root, sbbs, port, command, baja=None):
             rport = sock.getsockname()[1]
         with listener(root, sbbs, port, ssh_options='ALLOW_RLOGIN | ' + option,
                       bbs_settings=f'RLoginPort={rport}\n') as (process, log):
-            def check_ssh(enabled, first):
+            def check_ssh(enabled, first=False, name=b'SSH Test', **kwargs):
                 offset = log.stat().st_size
-                with subprocess.Popen(command + ['-T', '127.0.0.1'], stdin=subprocess.PIPE,
+                with subprocess.Popen(command + ['-l', name, '-T', '127.0.0.1'], stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE) as shell:
                     try:
-                        text = check_output(shell.stdout, lambda data: os.write(shell.stdin.fileno(), data), enabled)
+                        text = check_output(shell.stdout, lambda data: os.write(shell.stdin.fileno(), data),
+                                            enabled, name, **kwargs)
                         assert shell.wait(timeout=5) == 0, shell.stderr.read()
                     finally:
                         if shell.poll() is None:
@@ -295,27 +316,45 @@ def full_login(root, sbbs, port, command, baja=None):
                 assert b'Resolving hostname...' not in banner and b'Resolving identity...' not in banner
 
             check_ssh(option == 'SSH_FULL_LOGIN', first=True)
+            check_ssh(option == 'SSH_FULL_LOGIN', name=b'SSH Sysop')
             if option == 'SSH_FULL_LOGIN':
-                check_ssh(True, first=False)  # Same node, configuration already loaded.
+                check_ssh(True, name=b'!SSH Sysop')
                 offset = log.stat().st_size
-                sftp_version(command + ['-s', '127.0.0.1', 'sftp'])
+                sftp_version(command + ['-l', 'SSH Test', '-s', '127.0.0.1', 'sftp'])
                 wait_node_idle(process, log, offset)
 
-            def check_rlogin(term, enabled, **kwargs):
+            def check_rlogin(term, enabled, name=b'SSH Test', **kwargs):
                 offset = log.stat().st_size
                 with socket.create_connection(('127.0.0.1', rport), timeout=10) as client:
-                    client.sendall(b'\0TESTPASS\0ssh test\0' + term + b'\0')
-                    text = check_output(client, client.sendall, enabled, **kwargs)
+                    client.sendall(b'\0TESTPASS\0' + name.lower() + b'\0' + term + b'\0')
+                    text = check_output(client, client.sendall, enabled, name, **kwargs)
                     assert text.count(b'RLogin connection from: 127.0.0.1') == 1, text
                 wait_node_idle(process, log, offset)
 
             check_rlogin(b'ansi', option == 'RLOGIN_FULL_LOGIN')
+            check_rlogin(b'ansi', option == 'RLOGIN_FULL_LOGIN', name=b'SSH Sysop')
+            if option == 'SSH_FULL_LOGIN':
+                # The matrix shows a check mark instead of the ! prefix when fast logon is enabled.
+                login = wrapper.read_text()
+                wrapper.write_text('load(system.exec_dir + "matrix.js");')
+                options = root / 'ctrl/modopts.ini'
+                options.write_text('[logon]\nfast_logon=true\n')
+                check_ssh(True, name=b'!SSH Sysop', menu=b'isconnect',
+                          entered=(b'H\xfb', b'HSSH Sysop', b'H********'))
+                options.unlink()
+                wrapper.write_text(login)
             if option == 'RLOGIN_FULL_LOGIN':
-                check_rlogin(b'xtrn=game', False)
+                check_rlogin(b'xtrn=game', False, name=b'SSH Sysop')
+                trusted = root / 'ctrl/rlogin.cfg'
+                trusted.write_text('127.0.0.1\n')
+                # rlogin.cfg supplies the user identity. The module still checks the system password.
+                check_rlogin(b'ansi', True, name=b'!SSH Sysop')
+                trusted.unlink()
                 # The login matrix: its last item (without its command key), then Existing User Account
                 wrapper.write_text('load(system.exec_dir + "matrix.js");')
                 # (whose login form is drawn first, then filled in)
-                check_rlogin(b'ansi', True, menu=b'isconnect', entered=(b'HSSH Test', b'H********'))
+                check_rlogin(b'ansi', True, name=b'!SSH Sysop', menu=b'isconnect',
+                             entered=(b'H!SSH Sysop', b'H********'))
                 wrapper.unlink()
                 if baja:
                     source = root / 'mods/login.src'
@@ -324,7 +363,8 @@ def full_login(root, sbbs, port, command, baja=None):
                                       'login "PW: "\nif_true\n\tlogon\n\tend_if\n')
                     subprocess.run([baja, '-i' + str(ROOT / 'exec'), '-o' + str(root / 'mods'), source],
                                    check=True, cwd=root)
-                    check_rlogin(b'ansi', True, entered=(b'Login: SSH Test', b'PW: ********'))
+                    check_rlogin(b'ansi', True, name=b'!SSH Sysop',
+                                 entered=(b'Login: !SSH Sysop', b'PW: ********'))
                     (root / 'mods/login.bin').unlink()
 
 
@@ -333,7 +373,8 @@ def exercise(root, sbbs, port, baja=None):
             '-p', str(port)]
     new_client = base + ['-oUserKnownHostsFile=' + str(root / 'known-ed')]
     base += ['-oUserKnownHostsFile=' + str(root / 'known')]
-    auth = ['-oBatchMode=yes', '-i', str(root / 'userkey'), '-l', 'SSH Test']
+    identity = ['-oBatchMode=yes', '-i', str(root / 'userkey')]
+    auth = identity + ['-l', 'SSH Test']
     sftp = ['-s', '127.0.0.1', 'sftp']
     ctrl = root / 'ctrl'
     active = ctrl / 'ssh_host_rsa.pem'
@@ -463,7 +504,7 @@ def exercise(root, sbbs, port, baja=None):
     (root / 'text/menu/logoff.asc').write_text('Goodbye\r\n')
     (root / 'data/user/0001.plan').write_bytes(b'beforeafter')
     main.write_bytes(original.replace(b'logon=logon', b'logon=testlogoff.js').replace(b'cmd=?logonlist -m', b'cmd='))
-    full_login(root, sbbs, port, base + auth, baja)
+    full_login(root, sbbs, port, base + identity, baja)
     (root / 'mods/testlogoff.js').write_text(
         'log(LOG_INFO, "ready for SSH logoff");\n'
         'if (console.getkey() === "F") bbs.hangup(true); else bbs.logoff(false);\n')
