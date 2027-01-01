@@ -1089,8 +1089,9 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			"\n"
 			"`Full Login`: show authenticated callers the connection banner and the\n"
 			"answer screen, then run the login module, as for a Telnet caller.  The\n"
-			"stock login modules fill in the user name and a masked password.  QWK\n"
-			"and fast logins skip this.  `No` goes straight to logon.  Default: `No`.\n"
+			"stock login modules fill in the user name and a masked password, then\n"
+			"prompt for the system password if required.  QWK logins skip this.\n"
+			"`No` goes straight to logon.  Default: `No`.\n"
 			"\n"
 			"`File Transfer (SFTP) Support`: allow SFTP over SSH sessions.\n"
 			"\n"
@@ -1215,9 +1216,9 @@ static void rlogin_srvr_cfg(bbs_startup_t* startup)
 			"\n"
 			"`Full Login`: show authenticated callers the answer screen, then run the\n"
 			"login module, as for a Telnet caller.  The stock login modules fill in\n"
-			"the user name and a masked password.  QWK and fast logins, and requests\n"
-			"to run a door directly, skip this.  `No` goes straight to logon.\n"
-			"Default: `No`.\n"
+			"the user name and a masked password, then prompt for the system password\n"
+			"if required.  QWK logins and requests to run a door directly skip this.\n"
+			"`No` goes straight to logon.  Default: `No`.\n"
 		;
 		switch (uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar
 		                  , "RLogin Support", opt)) {

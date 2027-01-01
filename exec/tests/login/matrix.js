@@ -26,7 +26,8 @@ function run(opts)
 	var input = (opts.sequence || "").split("");
 	var scope = {
 		bbs: {
-			sys_status: 0, online: true, node_num: 1, last_node: 2, rlogin_name: opts.rlogin_name || "", pending_login: null,
+			sys_status: opts.sys_status || 0, online: true, node_num: 1, last_node: 2,
+			rlogin_name: opts.rlogin_name || "", pending_login: opts.pending_login || null,
 			nodesync: function () {},
 			compare_ars: function (ars) { return ars !== "NEVER"; },
 			menu_exists: function (name) { return name === opts.menu_file; },
@@ -327,6 +328,8 @@ check("checkbox: clicked from the login ID", fast({ clicked: true, names: [CON_R
 check("checkbox: Ctrl-R isn't a click", fast({ passwords: [CON_REDRAW] }).logins, ["Good"]);
 r = fast({ names: ["!Good"] });
 check("checkbox: checked by ! before the login ID", [r.logins, r.marks.indexOf("@CHECKMARK@") >= 0], [["!Good"], true]);
+r = fast({ pending_login: { alias: "Good" }, sys_status: SS_FASTLOGON });
+check("checkbox: fast SSH or RLogin", [r.logins, r.passwords, r.marks.indexOf("@CHECKMARK@") >= 0], [["!Good"], [undefined], true]);
 check("checkbox: not for a QWK logon", fast({ names: ["*Good"], passwords: [CON_TAB], box_keys: [" ", "\r"] }).logins, ["*Good"]);
 r = fast({ names: ["!Bad", "Good"] });
 check("checkbox: still checked when tried again", [r.logins, r.defaults], [["!Bad", "!Good"], ["", "Bad"]]);

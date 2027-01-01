@@ -758,11 +758,17 @@
   module for authenticated terminal callers. SSH also displays the initial
   connection banner and status messages once the terminal channel opens.
   The stock login modules (`login.js` and `matrix.js`) display the
-  alias and a masked password.
-  Custom modules can pass `bbs.pending_login.alias` (Baja
-  `_AUTO_LOGIN_NAME`) to the first `bbs.login()` (Baja `LOGIN`) call and omit
-  the password. `bbs.pending_login` is a `User` object, or `null` (the
-  Baja string is empty) when no automatic login is pending.
+  alias and a masked password. If a system password is required, the
+  login module prompts for it immediately afterward, just as for Telnet,
+  even for clients listed in `rlogin.cfg`. Fast logons (`!alias`) follow
+  the same login sequence. QWK logins and direct RLogin door requests skip
+  the login module.
+  Custom modules can pass `bbs.pending_login.alias` to the first `bbs.login()`
+  call and omit the user password. To include the `!` prefix for fast logons,
+  use `supplied_login_name()` from `login_lib.js`. In Baja, pass
+  `_AUTO_LOGIN_NAME` to `LOGIN`. This string includes the prefix.
+  `bbs.pending_login` is a `User` object, or `null` (the Baja string is empty)
+  when no automatic login is pending.
 - New `TELNET_USERNAME` option (SCFG: **Telnet Support → Request Username**,
   off by default) enters a user name sent by a Telnet client (the `USER`
   variable of the NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or

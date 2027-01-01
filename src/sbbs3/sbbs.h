@@ -1036,6 +1036,7 @@ public:
 
 	/* login.ccp */
 	int		login(const char *user_name, const char *pw_prompt, const char* user_pw = NULL, const char* sys_pw = NULL);
+	bool	login_requires_sys_pass();
 	void	badlogin(const char* user, const char* passwd, const char* protocol=NULL, xp_sockaddr* addr=NULL, bool delay=true);
 	const char*	parse_login(const char*);
 
