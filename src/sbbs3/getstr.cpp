@@ -190,6 +190,16 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			term->cursor_left(width(i, l) + wdel);
 		}
 	};
+	// Blanks the columns past the end of the input (the cursor) that were in
+	// use when it was 'old_cols' wide, without clearing to the end of the
+	// line: something else (e.g. a form's border) can follow the input field
+	auto   erase_tail = [&](size_t old_cols) {
+		size_t cols = width(0, l);
+		if (old_cols > cols) {
+			blank_cols(old_cols - cols);
+			term->cursor_left(old_cols - cols);
+		}
+	};
 	// Inserts 'n' bytes (seq) into str1 at the current position (i), or over-writes the char there
 	// (when 'may_overwrite' is true and not in insert mode). Returns false if there's no room.
 	auto   insert_bytes = [&](const char* seq, size_t n, bool may_overwrite) -> bool {
@@ -252,7 +262,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		}
 	};
 
-	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW);
+	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW | CON_TAB | CON_ESC);
 	getstr_wrapped = false;
 	if (!(mode & K_WORDWRAP))
 		console &= ~CON_INSERT;
@@ -315,7 +325,8 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			outbytes(0, l);
 		else
 			bputs(str1, P_AUTO_UTF8 | rmode);
-		if (mode & K_EDIT && !(mode & (K_LINE | K_AUTODEL)))
+		if (mode & K_EDIT && !(mode & (K_LINE | K_AUTODEL))
+		    && !(console & CON_PASSWORD && mode & K_USEOFFSET)) /* (resuming: already displayed) */
 			term->cleartoeol();  /* destroy to eol */
 	}
 
@@ -334,8 +345,11 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			bputs(str1, P_AUTO_UTF8 | rmode);
 			i = l;
 		}
-		if (ch != ' ' && ch != TAB)
-			ungetkey(ch);
+		if (ch != ' ' && (ch != TAB || mode & K_TAB)) {
+			if (term->click_sounded) /* still a clicked key, when read again */
+				term->click_keys++;
+			ungetkey(ch, /* insert: */ true);
+		}
 	}
 
 	if (mode & K_USEOFFSET) {
@@ -374,8 +388,15 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			console |= CON_RIGHTARROW;
 			break;
 		}
-		if (ch == TAB && (mode & K_TAB || (!(mode & K_WORDWRAP) && history == NULL)))  /* TAB same as CR */
+		if (ch == TAB && (mode & K_TAB || (!(mode & K_WORDWRAP) && history == NULL))) { /* TAB same as CR */
+			console |= CON_TAB;
 			break;
+		}
+		if (ch == ESC && (mode & K_LEFTEXIT) && (mode & K_TAB)
+		    && (keybuf_level() == 0 || strchr("[O", keybuf[keybufbot]) == nullptr)) { /* not an unsupported key's sequence */
+			console |= CON_ESC;
+			break;
+		}
 		if (!i && (mode & (K_UPRLWR | K_TRIM)) && (ch == ' ' || ch == TAB))
 			continue;   /* ignore beginning white space if upper/lower */
 		if (mode & K_E71DETECT && (uchar)ch == (CR | 0x80) && l > 1) {
@@ -448,12 +469,13 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					int hi;
 					for (hi = 0; history[hi] != NULL; hi++)
 						if (strnicmp(history[hi], str1, l) == 0) {
+							size_t old_cols = width(0, l);
 							hidx = hi;
-							SAFECOPY(str1, history[hi]);
 							term->backspace(width(0, i));
+							SAFECOPY(str1, history[hi]);
 							i = l = strlen(str1);
 							outbytes(0, l);
-							term->cleartoeol();
+							erase_tail(old_cols);
 							break;
 						}
 					break;
@@ -535,8 +557,11 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				break;
 			case CTRL_Y:    /* Ctrl-Y   Delete to end of line */
 				if (i != l) {  /* if not at EOL */
-					if (!(mode & K_NOECHO))
-						term->cleartoeol();
+					if (!(mode & K_NOECHO)) {
+						size_t cols = width(i, l);
+						blank_cols(cols);
+						term->cursor_left(cols);
+					}
 					l = i;
 					break;
 				}
@@ -545,22 +570,26 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				if (mode & K_NOECHO)
 					l = 0;
 				else {
+					size_t cols = width(0, l);
 					term->cursor_left(width(0, i));
-					term->cleartoeol();
+					blank_cols(cols);
+					term->cursor_left(cols);
 					l = 0;
 					term->lbuflen = org_lbuflen;
 				}
 				i = 0;
 				console |= CON_DELETELINE;
 				break;
-			case CTRL_Z:    /* Undo */
+			case CTRL_Z: {  /* Undo */
+				size_t old_cols = width(0, l);
 				if (!(mode & K_NOECHO))
 					term->backspace(width(0, i));
 				SAFECOPY(str1, undo);
 				i = l = strlen(str1);
 				outbytes(0, l);
-				term->cleartoeol();
+				erase_tail(old_cols);
 				break;
+			}
 			case CTRL_BACKSLASH:    /* Ctrl-\ Previous word */
 				if (i && !(mode & K_NOECHO)) {
 					x = i;
@@ -590,14 +619,15 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 						break;
 					}
 					hidx--;
+					size_t old_cols = width(0, l);
+					term->backspace(width(0, i));
 					if (hidx < 0)
 						SAFECOPY(str1, undo);
 					else
 						SAFECOPY(str1, history[hidx]);
-					term->backspace(width(0, i));
 					i = l = strlen(str1);
 					outbytes(0, l);
-					term->cleartoeol();
+					erase_tail(old_cols);
 					break;
 				}
 				break;
@@ -608,11 +638,12 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 						break;
 					}
 					hidx++;
+					size_t old_cols = width(0, l);
 					term->backspace(width(0, i));
 					SAFECOPY(str1, history[hidx]);
 					i = l = strlen(str1);
 					outbytes(0, l);
-					term->cleartoeol();
+					erase_tail(old_cols);
 					break;
 				}
 				if (!(mode & K_EDIT))

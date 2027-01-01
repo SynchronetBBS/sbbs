@@ -17,11 +17,13 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "" };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
+	var box_keys = (opts.box_keys || []).slice();
 	var usable = opts.usable !== false;
+	var input = (opts.sequence || "").split("");
 	var scope = {
 		bbs: {
 			sys_status: 0, online: true, node_num: 1, last_node: 2, rlogin_name: opts.rlogin_name || "", pending_login: null,
@@ -33,23 +35,38 @@ function run(opts)
 			expand_atcodes: function (str) { return str; },
 			login: function (name, prompt, password) {
 				r.logins.push(name);
+				r.clears_before = r.clears;
 				r.passwords.push(password);
 				r.rows.push(scope.console.current_row + 1);
 				r.prompts.push(prompt);
 				if (name === "Bad")	// (its password was asked for)
 					scope.console.current_row++;
-				return name === "Good" || name === "Nopass";
+				return /^[*!]?(Good|Nopass)$/.test(name);
 			},
 			text: function (id) { return "\r\n<" + id + ">\r\n"; },
 			replace_text: function (id, text) { r.replaced[id] = text; },
 			revert_text: function (id) { delete r.replaced[id]; },
 			newuser: function () { r.newuser++; return !!opts.newuser_ok; },
-			logon: function () { r.logged_on = true; throw "exit"; },
+			logon: function () { r.logged_on = true; r.limits.push([scope.console.max_getkey_inactivity, scope.console.max_socket_inactivity]); r.replaced_at_logon = Object.keys(r.replaced).length; throw "exit"; },
 			hangup: function () { r.hung_up = true; scope.bbs.online = false; },
 			whos_online: function () { r.ran.push("who"); },
 			logline: function () {}
 		},
+		random: function () { return 0; },
+		mswait: function (ms) { r.waited += ms; },
+		directory: function (pattern) {
+			var re = new RegExp("^" + pattern.replace(/[.]/g, "\\.").replace(/[*]/g, ".*") + "$");
+			return Object.keys(opts.files || {}).filter(function (name) { return re.test(name); });
+		},
+		file_getcase: function (path) { return opts.files && opts.files[path] !== undefined ? path : undefined; },
+		file_size: function (path) { return opts.files[path].length; },
+		File: function (path) {
+			this.open = function () { return true; };
+			this.read = function () { return opts.files[path]; };
+			this.close = function () {};
+		},
 		system: {
+			text_dir: "/text/",
 			node_list: [{}], login_settings: opts.no_pwprompt ? 0 : LOGIN_PWPROMPT, settings: opts.settings || 0,
 			mods_dir: "/nonexistent/", exec_dir: "/exec/",
 			matchuser: function (name) { return name == "Guest" && opts.guest_exists !== false ? 2 : 0; },
@@ -62,21 +79,46 @@ function run(opts)
 			this.is_sysop = false;
 			this.security = { password: number == 3 ? "" : "PW" };
 		},
-		js: { exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
+		js: { on_exit: function () {}, exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
 		console: {
-			max_socket_inactivity: 0, screen_columns: 80, key_clicked: !!opts.clicked,
+			max_getkey_inactivity: opts.key_limit || 300,
+			cache_sound: function () { return true; },
+			play_music: function (name, volume) { if (volume == "loud") throw new Error("Invalid volume: " + volume); if (opts.audio) r.sounds.push([name, volume]); return !!opts.audio; },
+			stop_music: function (ms) { r.sounds.push("stop " + ms); },
+			play_sound: function (name) { if (opts.audio) r.sounds.push(name); return !!opts.audio; },
+			sixel: !!opts.sixel, cterm_version: opts.cterm_version, screen_rows: opts.rows || 24,
+			palette: opts.palette,
+			write: function (str) {
+				if (str.indexOf("\x1b[5n") >= 0) {	// the font's size asked for
+					r.font_query = (r.font_query || "") + str;
+					input = ((opts.typed || "") + (opts.font_reply || "") + "\x1b[0n").split("");
+					return;
+				}
+				r.written.push(str);
+				if (/;\?\x1b/.test(str))	// colors asked for
+					input = (opts.reports || "").split("");
+				if (opts.own_color && /;\?\x1b/.test(str))	// each of them
+					input = str.match(/\d+;\?/g).map(function (entry) {
+						return "\x1b]4;" + entry.replace("?", "rgb:" + opts.own_color) + "\x1b\\";
+					}).join("").split("");
+			},
+			inkey: function () { return input.length ? input.shift() : ""; },
+			creturn: function () {}, right: function () {},
+			max_socket_inactivity: opts.socket_limit || 0, screen_columns: opts.columns || 80, key_clicked: !!opts.clicked,
 			can_move: !!opts.can_move, current_column: 0, current_row: 9, bars: opts.fields || [
 				{ cmd: "login", x: 30, y: 5, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 40, attr: 15 } ],
-			gotoxy: function (x, y) { this.current_column = x - 1; this.current_row = y - 1; },
-			center: function (str) { r.messages.push(str.replace(/\x01./g, "")); },
-			clear: function () {}, clear_hotspots: function () {}, clearkeybuffer: function () {},
-			print: function () {}, newline: function () {},
-			putmsg: function (str) { r.text += str; },
+			gotoxy: function (x, y) { r.moves.push([x, y]); this.current_column = x - 1; this.current_row = y - 1; },
+			center: function (str) { if (/Leave blank/.test(str)) r.hints++; r.messages.push(str.replace(/\x01./g, "")); },
+			clear: function () { r.clears++; r.written_at_clear = r.written.length; }, clear_hotspots: function () { r.hotspots = []; }, add_hotspot: function () { r.hotspots.push(Array.prototype.slice.call(arguments)); r.hotspot = r.hotspots[0]; },
+			getkey: function () { return box_keys.length ? box_keys.shift() : "\r"; }, clearkeybuffer: function () { input = []; },
+			print: function (str) { if (/Leave blank/.test(str)) r.hints++; }, newline: function () {},
+			putmsg: function (str, mode) { if (str === "@CHECKMARK@" || str === " ") r.marks += str; r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); },
 			strlen: function (str) { return str.length; },
+			cleartoeol: function () { r.erased.push(this.current_row + 1); },
 			ungetkeys: function (str) { r.unget += str; },
-			status: 0,
+			status: 0, box_styles: opts.box_styles,
 			getstr: function (str, maxlen, mode) {
-				this.status &= ~(CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE);
+				this.status &= ~(CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DOWNARROW | CON_TAB | CON_REDRAW | CON_ESC);
 				if (this.status & CON_PASSWORD) {
 					var key = passwords.length ? passwords.shift() : "PW";
 					if (typeof key == "string")
@@ -92,14 +134,23 @@ function run(opts)
 				return "";
 			},
 			pause: function () { r.pauses++; },
-			yesno: function () { return !!opts.yes; }
+			yesno: function () { r.last_written = r.written[r.written.length - 1]; return !!opts.yes; }
 		},
 		print: function () {},
 		load: function (a, b) {
 			if (a === "modopts.js")
-				return b === "matrix" ? opts.options : opts.login_options;
+				return b === "matrix" ? opts.options : b === "logon" ? opts.logon_options : opts.login_options;
 			if (b === "menubar.js")
 				return { MenuBar: MenuBar };
+			if (b === "graphic.js")
+				return function (width, height) {
+					this.width = width;
+					this.height = height;
+					this.load = function (path) { this.path = path; return true; };
+					this.draw = function (x, y, w, h) { r.drawn.push([this.path, x, y, w, h]); };
+				};
+			if (b === "sauce_lib.js")
+				return { read: function () { return opts.sauce || false; } };
 			if (a === "login_lib.js")
 				a = js.exec_dir + "../../load/login_lib.js";
 			return load.apply(js.global, [scope, a].concat(Array.prototype.slice.call(arguments, 1)));
@@ -112,6 +163,11 @@ function run(opts)
 		restrict: function (cmds) { r.menus.push(cmds); },
 		handle: function (key) { return key === "\r" && this.usable() ? this.cmd : key; },
 		getkey: function () {
+			r.limits.push([scope.console.max_getkey_inactivity, scope.console.max_socket_inactivity]);
+			if (opts.idle) {
+				r.alert = js.global.matrix_idle_alert;
+				r.notice = js.global.matrix_idle_notice;
+			}
 			if (!keys.length) {
 				scope.bbs.online = false;
 				return "";
@@ -224,6 +280,61 @@ check("form: backspace clears a login ID first", [r.menus.length, r.defaults], [
 r = run({ keys: ["e"], names: ["\x01Go\x07od"], can_move: true });
 check("form: control characters removed", r.logins, ["Good"]);
 
+// The form's checkbox
+function fast(opts)
+{
+	opts.keys = opts.keys || ["e"];
+	opts.names = opts.names || ["Good"];
+	opts.can_move = true;
+	if (!opts.logon_options)
+		opts.logon_options = { fast_logon: true };
+	if (!opts.fields)
+		opts.fields = [ { cmd: "login", x: 30, y: 5, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 40, attr: 15 }
+			, { cmd: "fast", x: 30, y: 7, width: 14, attr: 31 } ];
+	return run(opts);
+}
+r = fast({});
+check("checkbox: Enter in the password field skips it", [r.logins, r.passwords], [["Good"], ["PW"]]);
+check("checkbox: displayed", r.text.indexOf("@BAR:fast@[ ] Fast logon@BAR@") > 0, true);
+check("checkbox: click target", [r.hotspot, r.hotspots], [["\x12", false, 29, 42, 6], []]);
+check("checkbox: not when fast_logon is disabled", fast({ logon_options: { fast_logon: false } }).text.indexOf("@BAR:fast@"), -1);
+check("checkbox: not when its label is blank", fast({ options: { form_fast: "" } }).text.indexOf("@BAR:fast@"), -1);
+[CON_TAB, CON_DOWNARROW].forEach(function (key) {
+	check("checkbox: moved to and checked", fast({ passwords: [key], box_keys: [" ", "\r"] }).logins, ["!Good"]);
+});
+var fast_hint = "Check or use '!alias' to logon fast";
+function count(r, str) { return r.messages.join("").split(str).length - 1; }
+r = fast({ passwords: [CON_TAB], box_keys: [" ", "\r"] });
+check("checkbox: its hint, then the form's again", [count(r, fast_hint), count(r, "Leave blank")], [1, 2]);
+r = fast({ passwords: [CON_TAB], box_keys: [" ", "\r"], options: { form_fast_hint: "" } });
+check("checkbox: no hint of its own", [count(r, fast_hint), count(r, "Leave blank")], [0, 1]);
+r = fast({});
+check("checkbox: its hint, not when skipped", [count(r, fast_hint), count(r, "Leave blank")], [0, 1]);
+check("checkbox: an unsupported key is ignored", fast({ passwords: [CON_TAB], box_keys: ["\x1b", " ", "\r"], sequence: "[11~" }).logins, ["!Good"]);
+[{ names: [CON_ESC, "Good"] }, { names: ["Bad", "Good"], passwords: [CON_ESC] }
+	, { names: ["Bad", "Good"], passwords: [CON_TAB], box_keys: ["\x1b"] }].forEach(function (opts) {
+	opts.keys = ["e", "e"];
+	r = fast(opts);
+	check("form: Esc returns to the menu", [r.menus.length, r.logins], [2, ["Good"]]);
+});
+check("checkbox: unchecked again", fast({ passwords: [CON_TAB], box_keys: [" ", "X", "\r"] }).logins, ["Good"]);
+r = fast({ passwords: [CON_TAB, "Secret"], box_keys: [" ", "\x1e"] });
+check("checkbox: up-arrow to the password", [r.logins, r.passwords], [["!Good"], ["Secret"]]);
+r = fast({ names: ["Bad", "Good"], passwords: [CON_TAB], box_keys: ["\t"] });
+check("checkbox: Tab to the login ID", [r.logins, r.defaults], [["Good"], ["", "Bad"]]);
+check("checkbox: clicked from the password", fast({ clicked: true, passwords: [CON_REDRAW] }).logins, ["!Good"]);
+check("checkbox: clicked from the login ID", fast({ clicked: true, names: [CON_REDRAW, "Good"] }).logins, ["!Good"]);
+check("checkbox: Ctrl-R isn't a click", fast({ passwords: [CON_REDRAW] }).logins, ["Good"]);
+r = fast({ names: ["!Good"] });
+check("checkbox: checked by ! before the login ID", [r.logins, r.marks.indexOf("@CHECKMARK@") >= 0], [["!Good"], true]);
+check("checkbox: not for a QWK logon", fast({ names: ["*Good"], passwords: [CON_TAB], box_keys: [" ", "\r"] }).logins, ["*Good"]);
+r = fast({ names: ["!Bad", "Good"] });
+check("checkbox: still checked when tried again", [r.logins, r.defaults], [["!Bad", "!Good"], ["", "Bad"]]);
+r = fast({ keys: ["e", "e"], names: [CON_REDRAW, "", "Good"], clicked: true });
+check("checkbox: unchecked after the menu", r.logins, ["Good"]);
+check("no checkbox: ! is passed on", fast({ names: ["!Good"], logon_options: {} }).logins, ["!Good"]);
+check("no checkbox: Tab in the password field is Enter", fast({ passwords: [CON_TAB], logon_options: {} }).logins, ["Good"]);
+
 // Notices before disconnecting
 var notice = /Too many login attempts/;
 r = run({ keys: ["e"], names: ["Bad", "Bad"], can_move: true, options: { login_prompts: 4, goodbye: "So long" } });
@@ -232,6 +343,295 @@ r = run({ keys: ["d"], options: { goodbye: "So long" } });
 check("disconnect: goodbye", [notice.test(r.text), /So long/.test(r.text), r.hung_up], [false, true, true]);
 r = run({ keys: ["e"], names: ["Blocked"], can_move: true });
 check("blocked name: no notice", [notice.test(r.text), r.hung_up], [false, true]);
+
+// Colors
+var ask = "\x1b]4;4;?\x1b\\";
+var navy = "\x1b]4;4;rgb:17/2e/4a\x1b\\";
+var blue = "\x1b]4;4;rgb:12/34/56\x1b\\";	// the caller's own
+function pal(opts)
+{
+	opts.options = opts.options || { palette: "4:172e4a" };
+	opts.palette = opts.palette !== false;
+	opts.reports = opts.reports === undefined ? blue : opts.reports;
+	opts.can_move = true;
+	return run(opts);
+}
+r = pal({ keys: ["e"], names: ["Bad", "Good"] });
+check("palette: set once, restored at logon", [r.written, r.logged_on], [[ask, navy, blue], true]);
+check("palette: screen cleared first at logon", r.written_at_clear, 2);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, options: { clear: false } });
+check("clear = false: not cleared at logon", [r.clears, r.logged_on], [0, true]);
+check("palette: restored for a new user, then set again", pal({ keys: ["n"] }).written, [ask, navy, blue, navy]);
+check("palette: restored for a new user from the form", pal({ keys: ["e"], names: ["New"], newuser_ok: true }).written, [ask, navy, blue]);
+check("palette: restored before disconnecting", pal({ keys: ["d"] }).written, [ask, navy, blue]);
+check("palette: restored after too many attempts", pal({ keys: ["e"], names: ["Bad", "Bad"]
+	, options: { palette: "4:172e4a", login_prompts: 4 } }).written, [ask, navy, blue]);
+check("palette: restored for a blocked name", pal({ keys: ["e"], names: ["Blocked"] }).written, [ask, navy, blue]);
+r = pal({ keys: ["d"], reports: "ab" + blue.replace("\x1b\\", "\x07") + "c" });
+check("palette: typed ahead", [r.written, r.unget], [[ask, navy, blue], "ab"]);
+check("palette: not reported, not changed", pal({ keys: ["d"], reports: "" }).written, [ask]);
+check("palette: can't be changed", pal({ keys: ["d"], palette: false }).written, []);
+check("palette: invalid", pal({ keys: ["d"], options: { palette: "4:blue, 16:000000" } }).written, []);
+check("palette: two colors", pal({ keys: ["d"], options: { palette: "4:172E4A, 1:#000001" }, reports: blue + "\x1b]4;1;rgb:aa/00/00\x1b\\" }).written[0]
+	, "\x1b]4;4;?;1;?\x1b\\");
+
+// Backgrounds
+var image = "\x1bP0;1q#0!80~\x1b\\";
+function files(names)
+{
+	var list = {};
+	names.forEach(function (name) {
+		list[name] = /sixel$/.test(name) ? "junk" + image + "junk" : new Array(80 * 2 * 23 + 1).join(" ");
+	});
+	return list;
+}
+function bg(opts, names)
+{
+	opts.keys = opts.keys || [];
+	opts.can_move = opts.can_move !== false;
+	opts.files = files(names);
+	opts.options = opts.options || { background: "bg" };
+	return run(opts);
+}
+r = bg({ sixel: true }, ["/text/menu/bg.sixel", "/text/menu/bg.bin"]);
+check("background: image only, then home", [r.written, r.drawn], [[image + "\x1b[H"], []]);
+check("background: image cut off by SyncTERM, not scrolled"
+	, bg({ sixel: true, cterm_version: 1330 }, ["/text/menu/bg.sixel"]).written[0]
+	, "\x1b[?80s\x1b[?80h" + image + "\x1b[?80u\x1b[H");
+// SyncTERM's copies of the screen
+function synced(opts)
+{
+	opts.sixel = true;
+	opts.cterm_version = opts.cterm_version || 1316;
+	// (a menu that the form covers)
+	opts.options = opts.options || { background: "bg", items: "login, newuser" };
+	r = bg(opts, ["/text/menu/bg.sixel", "/text/menu/bg2.sixel"]);
+	return r.written.map(function (str) {
+		var match = str.match(/SyncTERM:P;(\w+;B=\d)/);
+		return match ? match[1] : str.indexOf(image) >= 0 ? "image" : str;
+	});
+}
+check("background: saved, then pasted without clearing", [synced({ keys: ["e", "e"], names: ["", "Good"] }), r.clears_before]
+	, [["image", "Copy;B=0", "Paste;B=0"], 1]);
+check("background: pasted after another item", synced({ keys: ["n"] }), ["image", "Copy;B=0", "Paste;B=0"]);
+check("background: pasted after editing", synced({ keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW] })
+	, ["image", "Copy;B=0", "Paste;B=0"]);
+check("background: pasted for a form that doesn't cover the menu", synced({ keys: ["e"], names: ["Good"], options: { background: "bg" } }), ["image", "Copy;B=0", "Paste;B=0"]);
+check("background: two saved", [synced({ keys: ["e", "e"], names: ["", "Good"], options: { background: "bg", form_background: "bg2" } }), r.clears_before]
+	, [["image", "Copy;B=0", "image", "Copy;B=1", "Paste;B=0", "Paste;B=1"], 2]);
+check("background: pasted, clear = false", [synced({ keys: ["n"], options: { background: "bg", clear: false } }), r.clears]
+	, [["image", "Copy;B=0", "Paste;B=0"], 1]);
+check("background: older SyncTERM", [synced({ keys: ["e", "d"], names: [""], cterm_version: 1315, options: { background: "bg", items: "login, hangup" } }), r.clears], [["image", "image"], 3]);
+
+// An image on screens with other fonts
+function font(height, rows, opts, names)
+{
+	opts.sixel = true;
+	opts.cterm_version = opts.cterm_version === undefined ? 1330 : opts.cterm_version;
+	opts.rows = rows;
+	if (height)
+		opts.font_reply = opts.cterm_version ? "\x1b[=3;" + height + ";8n" : "\x1b[6;" + height + ";8t";
+	opts.keys = opts.keys || [];
+	opts.can_move = true;
+	opts.files = {};
+	(names || ["/text/menu/bg.sixel", "/text/menu/bg.bin"]).forEach(function (name) {
+		opts.files[name] = /sixel$/.test(name) ? "\x1bP0;1;0q\"1;1;640;384#0!80~\x1b\\" : new Array(80 * 24 * 2 + 1).join("x");
+	});
+	opts.options = opts.options || { background: "bg", row: 2, hint_row: 23 };
+	r = run(opts);
+	return [r.drawn.length ? "bin" : "image", r.moves.filter(function (xy) { return xy[1] != 1; }).slice(0, 3).map(function (xy) { return xy[1]; })];
+}
+check("font: 16 pixels", font(16, 24, {}), ["image", [2, 23, 2]]);
+check("font: asked for once", r.font_query, "\x1b[=3n\x1b[5n");
+check("font: 8 pixels", font(8, 59, {}), ["image", [3, 45, 3]]);
+check("font: not SyncTERM", [font(8, 59, { cterm_version: 0 }), r.font_query], [["image", [3, 45, 3]], "\x1b[16t\x1b[5n"]);
+check("font: taller", font(32, 24, {}), ["image", [2, 12, 2]]);
+check("font: unknown", font(0, 59, {}), ["image", [2, 23, 2]]);
+check("font: typed ahead", [font(8, 59, { typed: "ab" }), r.unget], [["image", [3, 45, 3]], "ab"]);
+check("font: rows not adjusted", font(8, 59, { options: { background: "bg", row: 2, hint_row: 23, background_font_height: 0 } }), ["image", [2, 23, 2]]);
+check("font: from the bottom of the screen", font(8, 59, { options: { background: "bg", row: 2, hint_row: -1 } }), ["image", [3, 59, 3]]);
+check("font: image cut off by less than a row", font(14, 27, {}), ["image", [2, 26, 2]]);
+check("font: image larger than the screen", font(8, 42, {}), ["bin", [2, 23, 2]]);
+check("font: larger, and the only file", font(8, 42, {}, ["/text/menu/bg.sixel"])[0], "image");
+check("font: wider than the screen", font(16, 24, { columns: 40 })[0], "bin");
+check("font: not asked for without an image", font(8, 59, {}, ["/text/menu/bg.bin"]).concat(r.font_query), ["bin", [2, 23, 2], undefined]);
+check("font: form on the image", [font(8, 59, { keys: ["e"], names: ["Good"] }), r.logins], [["image", [3, 45, 3]], ["Good"]]);
+
+r = bg({}, ["/text/menu/bg.sixel", "/text/menu/bg.bin"]);
+check("background: no Sixel support", [r.written, r.drawn], [[], [["/text/menu/bg.bin", 1, 1, 80, 23]]]);
+check("background: mods first", bg({}, ["/text/menu/bg.80col.bin", "/nonexistent/text/menu/bg.bin"]).drawn[0][0], "/nonexistent/text/menu/bg.bin");
+check("background: this width", bg({}, ["/text/menu/bg.bin", "/text/menu/bg.80col.bin", "/text/menu/bg.c60.bin"]).drawn[0][0], "/text/menu/bg.80col.bin");
+check("background: widest minimum", bg({}, ["/text/menu/bg.bin", "/text/menu/bg.c40.bin", "/text/menu/bg.c60.bin", "/text/menu/bg.c132.bin"]).drawn[0][0], "/text/menu/bg.c60.bin");
+check("background: size from SAUCE", bg({ sauce: { cols: 40, filesize: 40 * 2 * 30 } }, ["/text/menu/bg.bin"]).drawn[0], ["/text/menu/bg.bin", 21, 1, 40, 24]);
+check("background: wildcard", bg({ options: { background: "b*" } }, ["/text/menu/bg.40col.bin", "/text/menu/bg.bin", "/text/menu/b.txt"]).drawn[0][0], "/text/menu/bg.bin");
+check("background: display file", bg({ menu_file: "bg" }, []).shown, ["bg"]);
+check("background: not found", bg({}, []).menus, ["ENGD"]);
+check("background: terminal can't move the cursor", bg({ can_move: false }, ["/text/menu/bg.bin"]).drawn, []);
+r = bg({ keys: ["e"], names: ["Good"], sixel: true, options: { background: "bg", items: "login, hangup" } }, ["/text/menu/bg.sixel"]);
+check("background: image not sent again for a form that covers the menu", [r.written.length, r.logins, r.clears_before, r.clears], [1, ["Good"], 1, 2]);
+r = bg({ keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW], sixel: true, options: { background: "bg", items: "login, hangup" } }, ["/text/menu/bg.sixel"]);
+check("background: image sent again after editing", r.written.length, 2);
+check("background: and the hint that it erased", r.hints, 2);
+r = bg({ keys: ["e"], names: ["Good"], options: { background: "bg", footer: "x" } }, ["/text/menu/bg.bin"]);
+check("background: fields' rows redrawn", r.drawn.slice(2), [["/text/menu/bg.bin", 1, 5, 80, 1], ["/text/menu/bg.bin", 1, 6, 80, 1]]);
+r = bg({ keys: ["e"], names: ["Good"], options: { background: "bg", form_background: "" } }, ["/text/menu/bg.bin"]);
+check("form_background: none", [r.drawn.length, r.logins], [1, ["Good"]]);
+r = run({ keys: [], can_move: true, options: { align: "right", margin: "0,2" } }).text;
+check("align right", /@MARGIN:0,2@@BLOCK:RIGHT@@BOX:/.test(r), true);
+// (from modopts.ini, a negative number is a string) 4 items, the box, a hint and the cursor's row
+check("row from the bottom", run({ keys: [], can_move: true, options: { row: "-1" } }).moves[0], [1, 17]);
+check("row", run({ keys: [], can_move: true, options: { row: 5 } }).moves[0], [1, 5]);
+r = run({ keys: [], can_move: true, options: { hint_row: "-1" } });
+check("hint_row: on the last row, then back for the box", [r.moves.slice(-2), r.text.indexOf("@HINTHERE") < r.text.indexOf("@BOX:"), /@POS:/.test(r.text)], [[[21, 24], [1, 10]], true, false]);
+check("hint_row: one field", r.text.split("@HINTHERE").length, 2);
+r = run({ keys: [], can_move: true }).text;
+check("hints below the box", r.indexOf("@HINTHERE") > r.indexOf("@BOX:OFF@"), true);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, options: { box: "RANDOM" }, box_styles: ["SHADOW", "ROUND"] }).text.match(/@BOX:SHADOW[:@]/g);
+check("box: RANDOM is the same style for the menu and form", r && r.length >= 2, true);
+check("box: RANDOM with no list of styles", /@BOX:RANDOM@/.test(run({ keys: [], options: { box: "RANDOM" } }).text), true);
+function clears(options)
+{
+	return run({ keys: ["e"], names: ["Good"], can_move: true, options: options }).clears_before;
+}
+check("form over the menu: not cleared", clears({}), 1);
+check("form over the menu: from the bottom", clears({ row: "-1" }), 1);
+check("menu taller than the form: not cleared", clears({ items: "login, newuser, guest, who, hangup" }), 1);
+function erased(opts)
+{
+	opts.keys = ["e"];
+	opts.names = ["Good"];
+	opts.can_move = true;
+	return run(opts).erased;
+}
+check("menu taller than the form: the rest erased", erased({}), [14, 15]);
+check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [17, 18]);
+check("menu taller than the form with a checkbox", erased({ logon_options: { fast_logon: true } }), [15]);
+check("menu no taller than the form", erased({ options: { items: "login, hangup" } }), []);
+r = bg({ keys: ["e"], names: ["Good"], fields: [ { cmd: "login", x: 30, y: 2, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 3, width: 40, attr: 15 } ] }
+	, ["/text/menu/bg.bin"]);
+check("menu taller than the form: the rest of a picture", [r.erased, r.drawn.slice(1, 3), r.clears_before]
+	, [[], [["/text/menu/bg.bin", 1, 5, 80, 1], ["/text/menu/bg.bin", 1, 6, 80, 1]], 1]);
+check("menu wider than the form: cleared", clears({ newuser_text: new Array(70).join("x") }), 2);
+check("menu with a footer: cleared", clears({ footer: "x" }), 2);
+check("item with a display file: cleared", clears({ login_menu: "x" }), 2);
+check("another background: cleared", clears({ form_background: "x" }), 2);
+check("form placed apart from the menu: cleared", clears({ align: "right", form_align: "center" }), 2);
+check("form on another row: cleared", clears({ row: 2, form_row: 12 }), 2);
+check("form_align the same as align: not cleared", clears({ align: "right", form_align: "right" }), 1);
+r = run({ keys: ["e"], names: [""], can_move: true, options: { align: "right", margin: "0,2", row: 2, hint_row: 23, form_align: "center", form_margin: 0, form_row: 8 } });
+check("form_align, form_margin: only the form's", r.text.match(/(@MARGIN:[0-9,]+@)?(@BLOCK:[A-Z]+@)?@BOX:DOUBLE/g)
+	, ["@MARGIN:0,2@@BLOCK:RIGHT@@BOX:DOUBLE", "@BOX:DOUBLE", "@MARGIN:0,2@@BLOCK:RIGHT@@BOX:DOUBLE"]);
+check("form_row: only the form's", r.moves.filter(function (move) { return move[0] == 1 && (move[1] == 2 || move[1] == 8); }).slice(0, 4)
+	, [[1, 2], [1, 2], [1, 8], [1, 2]]);
+check("form's hint centered", r.moves.some(function (move) { return move[0] == 24 && move[1] == 23; }), true);
+function wide(options, columns)
+{
+	options.background = "bg";
+	options.hint_row = 23;
+	r = bg({ keys: ["e"], names: ["Good"], columns: columns || 132, options: options }, ["/text/menu/bg.bin"]);
+	return [r.drawn[0][1], r.moves.filter(function (move) { return move[1] == 23; })[0][0]
+		, r.modes.every(function (mode) { return mode === P_80COLS; })];
+}
+var narrow = wide({ align: "right", margin: "0,2" }, 80);
+check("wide screen: picture centered, hint at the right", wide({ align: "right", margin: "0,2" }), [27, narrow[1] + 52, false]);
+check("cols80: all as on 80 columns", wide({ align: "right", margin: "0,2", cols80: true }), [1, narrow[1], true]);
+check("cols80: centered", wide({ cols80: true })[1], wide({}, 80)[1]);
+check("cols80: a narrower screen", wide({ cols80: true }, 60)[1], wide({}, 60)[1]);
+check("align left", /@BLOCK:LEFT@/.test(run({ keys: [], options: { align: "left" } }).text), true);
+check("align default", /@BLOCK/.test(run({ keys: [] }).text), false);
+check("margin", /@MARGIN:30,0@/.test(run({ keys: [], options: { margin: "30,0" } }).text), true);
+check("margin: too wide for the screen", /@MARGIN/.test(run({ keys: [], options: { margin: 30 } }).text), false);
+
+// Fades: the colors of entry 4 (blue) and of the image's color 0, each time they're written
+function fades(opts)
+{
+	opts.palette = opts.palette !== false;
+	opts.own_color = opts.own_color === undefined ? "40/80/c0" : opts.own_color;
+	opts.can_move = true;
+	opts.sixel = true;
+	opts.cterm_version = opts.cterm_version === undefined ? 1330 : opts.cterm_version;
+	opts.files = {
+		"/text/menu/bg.sixel": "\x1bP0;1q#0;2;100;50;0#0!80~\x1b\\",
+		"/text/menu/bg2.sixel": "\x1bP0;1q#0;2;0;0;100#0!80~\x1b\\"
+	};
+	r = run(opts);
+	r.blue = [];
+	r.image = [];
+	r.written.forEach(function (str) {
+		var match = str.match(/\]4;.*?\b4;rgb:([0-9a-f\/]+)/);
+		if (match)
+			r.blue.push(match[1]);
+		if ((match = str.match(/\b(2[789]\d);rgb:([0-9a-f\/]+)/))) {
+			r.image.push(match[2]);
+			r.image_entry = match[1];
+		}
+		if ((match = str.match(/#0;2;([0-9;]+)/)))
+			r.image.push("sent " + match[1]);
+		if ((match = str.match(/P;(Copy|Paste);B=\d/)))
+			r.image.push(match[1]);
+	});
+	return r;
+}
+r = fades({ keys: [], options: { background: "bg", fade_in: 100 } });
+check("fade in: the terminal's colors", r.blue, ["00/00/00", "20/40/60", "40/80/c0"]);
+check("fade in: the image", r.image, ["sent 0;0;0", "Copy", "80/40/00", "ff/7f/00"]);
+check("fade in: time between steps", r.waited, 50);
+check("fade in: the option's color", fades({ keys: [], options: { palette: "4:204060", fade_in: 50 } }).blue
+	, ["00/00/00", "20/40/60"]);
+r = fades({ keys: ["d"], options: { background: "bg", fade_out: 100 } });
+check("fade out: disconnecting", [r.blue, r.image, r.hung_up]
+	, [["20/40/60", "00/00/00", "40/80/c0"], ["sent 100;50;0", "Copy", "80/40/00", "00/00/00"], true]);
+r = fades({ keys: ["e"], names: ["Good"], options: { background: "bg", fade_out: 50 } });
+check("fade out: logging on", [r.blue, r.logged_on], [["00/00/00", "40/80/c0"], true]);
+check("fade out: not for a failed login", fades({ keys: ["e"], names: ["Bad", ""]
+	, options: { background: "bg", fade_in: 50, fade_out: 50 } }).blue.length, 2);
+check("fade: old numbers of the image's colors", fades({ keys: [], cterm_version: 1316
+	, options: { background: "bg", fade_in: 50 } }).image, ["sent 0;0;0", "Copy", "ff/7f/00"]);
+[[1318, "274"], [1319, "282"], [1333, "282"], [2000, "290"], [2002, "290"]].forEach(function (version) {
+	check("fade: palette entry of the image's first color, CTerm " + version[0]
+		, fades({ keys: [], cterm_version: version[0], options: { background: "bg", fade_in: 50 } }).image_entry, version[1]);
+});
+check("fade: dark copy of the image, no fade in", fades({ keys: ["w", "d"]
+	, options: { items: "who, hangup", background: "bg", fade_out: 50 } }).image
+	, ["sent 100;50;0", "Copy", "00/00/00", "ff/7f/00", "Paste", "00/00/00"]);
+check("fade: not another terminal's image", fades({ keys: ["d"], cterm_version: 0
+	, options: { background: "bg", fade_in: 50, fade_out: 50 } }).blue, []);
+check("fade: colors not reported", fades({ keys: ["d"], own_color: null
+	, options: { background: "bg", fade_in: 50, fade_out: 50 } }).image, ["sent 100;50;0", "Copy"]);
+check("fade: colors can't be changed", fades({ keys: ["d"], palette: false
+	, options: { background: "bg", fade_in: 50, fade_out: 50 } }).blue, []);
+check("fade: screen not cleared", fades({ keys: ["d"]
+	, options: { background: "bg", clear: false, fade_in: 50, fade_out: 50 } }).blue, []);
+check("another image's colors, when the first one's pasted", fades({ keys: ["e"], names: [""]
+	, options: { background: "bg", form_background: "bg2" } }).image
+	, ["sent 100;50;0", "Copy", "sent 0;0;100", "Copy", "ff/7f/00", "Paste"]);
+
+// Inactivity limits, and sounds
+function limits(key, socket)
+{
+	return run({ keys: ["e"], names: ["Good"], can_move: true, key_limit: key, socket_limit: socket }).limits;
+}
+check("inactivity: key limit is shorter", limits(300, 600), [[300, 600], [300, 600]]);
+check("inactivity: socket limit is shorter", limits(900, 600), [[600, 1200], [900, 600]]);
+check("inactivity: no socket limit", limits(900, 0), [[900, 0], [900, 0]]);
+check("inactivity: strings restored at logon", run({ keys: ["e"], names: ["Good"], can_move: true }).replaced_at_logon, 0);
+r = pal({ keys: [], idle: true });
+check("inactivity: colors restored, notice", [r.written, r.alert, r.notice, /inactive too long/.test(r.text)]
+	, [[ask, navy, blue], "\x07\x07\x07", "", true]);
+var sounds = { music: "night.ogg", music_volume: "-12dB", music_fade: 700, idle_sound: "hello.ogg" };
+r = run({ keys: [], idle: true, audio: true, can_move: true, options: sounds });
+check("sounds: music, idle sound", [r.sounds, r.alert], [[["night.ogg", "-12dB"], "hello.ogg", "stop 700"], ""]);
+r = run({ keys: [], idle: true, can_move: true, options: sounds });
+check("sounds: not supported", [r.sounds, r.alert], [[], "\x07\x07\x07"]);
+check("sounds: music stopped at logon", run({ keys: ["e"], names: ["Bad", "Good"], audio: true, can_move: true, options: sounds }).sounds
+	, [["night.ogg", "-12dB"], "stop 700"]);
+check("sounds: music stopped for a new user, then started again", run({ keys: ["n"], audio: true, can_move: true, options: sounds }).sounds
+	, [["night.ogg", "-12dB"], "stop 700", ["night.ogg", "-12dB"]]);
+
+check("sounds: a bad volume doesn't end the script", run({ keys: ["e"], names: ["Good"], audio: true, can_move: true
+	, options: { music: "night.ogg", music_volume: "loud" } }).logged_on, true);
+r = fades({ keys: ["e"], names: ["NEW"], options: { fade_out: 50, newuser_guest_prompt: "Just looking" } });
+check("fade: colors restored before a new user is asked anything", /\b4;rgb:40\/80\/c0/.test(r.last_written), true);
 
 if (failures.length)
 	throw new Error(failures.length + " failure(s):\n" + failures.join("\n"));

@@ -620,8 +620,14 @@ size_t sbbs_t::term_out(int ich)
 	if (!online)
 		return 0;
 	// A sequence starting at this byte begins here in the line buffer.
-	if (term->parser_idle())
+	if (term->parser_idle()) {
 		term->lbuf_seq_start = term->lbuflen;
+		if (!text_displayed && !term->in_control_string()) {
+			// PETSCII has control codes at 128-159 too, and another space at 160
+			unsigned char c = term->charset() == CHARSET_PETSCII ? (ch & 0x7f) : ch;
+			text_displayed = (c > ' ' && c != DEL) || (c == ' ' && (curatr & 0x70));
+		}
+	}
 	// We do this before parse_output() so parse_output() can
 	// prevent \n from ending up at the start of the line buffer.
 	if (term->lbuflen < LINE_BUFSIZE && !term->suspend_lbuf

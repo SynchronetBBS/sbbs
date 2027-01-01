@@ -288,7 +288,7 @@ public:
 	char	rlogin_term[TELNET_TERM_MAXLEN+1]{};	/* RLogin passed terminal type/speed (e.g. "xterm/57600") */
 	// Available only until the login module's first login() call or its return.
 	struct pending_login_t {
-		uint number;
+		int  number;
 		char alias[LEN_ALIAS + 1];
 	} pending_login{};
 
@@ -553,6 +553,18 @@ public:
 	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false, bool current = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
+	bool text_displayed = false;    // anything visible of the text or file putmsg() or printfile() is displaying
+	bool text_included = false;     // the next text or file displayed is a part of the current one (e.g. @INCLUDE@)
+	struct text_displayed_scope {
+		bool& displayed;
+		bool  saved;
+		text_displayed_scope(bool& d, bool& included) : displayed(d), saved(d) {
+			if (!included)
+				displayed = false;
+			included = false;
+		}
+		~text_displayed_scope() { displayed = displayed || saved; }
+	};
 	// The layout of the text putmsg() is displaying, set by @WIDTH:n@, @MARGIN:l[,r]@,
 	// @ALIGN:...@ and @BLOCK:...@ (#1506)
 	struct putmsg_layout {
@@ -564,11 +576,11 @@ public:
 		bool      block_center = false;
 		size_t    block_width = 0;  // the widest line of the block measured so far
 		bool      block_set = false; // an @BLOCK:...@ was read (@BLOCK:LEFT@ places a box at the left)
-		bool      block_right = false; // with block_set: a box at the right (putmsg_boxed())
+		bool      block_right = false; // the block (or a box) is at the right
 		uint      frame_left = 0;   // inside a box (#1507): the screen column of its inner column
 		uint      frame_cols = 0;   // inside a box: the inner column's width, 0 = not in a box
 		bool active() const {
-			return width != 0 || margin_left != 0 || margin_right != 0 || align != LEFT || block_center
+			return width != 0 || margin_left != 0 || margin_right != 0 || align != LEFT || block_center || block_right
 			       || frame_cols != 0;
 		}
 	} layout;
@@ -751,8 +763,11 @@ public:
 	                     , const putmsg_box_labels* labels = NULL, bool full = false);
 	static bool box_label_ends(const char* str, char ends[3]);
 	static int box_style_index(const char* name, size_t len = SIZE_MAX);
+	static const char* box_style_name(int index);
 	static int box_alignment(const char* word);
 	char	putmsgfrag(const char* str, int& mode, unsigned org_cols = 0, JSObject* obj = NULL);
+	bool	would_scroll(const char* str, int mode, unsigned org_cols);
+	bool	noscroll_stopped = false; // P_NOSCROLL: the bottom of the screen was reached
 	size_t	widest_line(const char* str, int mode);
 	uint	layout_width(uint cols, uint* left = nullptr, uint* area = nullptr);
 	char*	wrap_text(char* str, int mode, unsigned org_cols);
@@ -765,10 +780,10 @@ public:
 	void	box_unboxed(const putmsg_box_labels& labels, int style, int mode);
 	void	box_label_bar(putmsg_box_label label, char line, int mode);
 	void	box_border_char(char);
-	void	box_close_shown(void);
+	void	box_close_shown(int mode = 0);
 	void	box_line_start(void);
 	void	box_line_end(void);
-	void	box_close(void);
+	void	box_close(int mode = 0);
 	size_t	conditional_code(const char* p, bool* hide, bool* taken);
 	bool	putnmsg(int node_num, const char*);
 	bool	putsmsg(int user_num, const char*);
@@ -994,7 +1009,7 @@ public:
 	void	redrwstr(char *strin, int i, int l, int mode);
 
 	/* atcodes.cpp */
-	int		show_atcode(const char *code, uint cols = 0, JSObject* obj = NULL);
+	int		show_atcode(const char *code, uint cols = 0, JSObject* obj = NULL, int mode = 0);
 	const char*	atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool centered = false, uint cols = 0, JSObject* obj = NULL, bool measure = false);
 	const char* formatted_atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool measure = false);
 	char* expand_atcodes(const char* src, char* buf, size_t size, const smbmsg_t* msg = NULL, int* pmode = NULL, bool measure = false);

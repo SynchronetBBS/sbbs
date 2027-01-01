@@ -2265,6 +2265,7 @@ Controls the remote terminal
 - `bar_default` (string, read-only, v3.22): Command of the lightbar to select first, as set by an `@BARDEFAULT:cmd@` code in the last-displayed file (empty = not specified)
 - `glint_attr` (number, read-only, v3.22): Color of the glint on a selected lightbar, the `glint` value in `attr.ini` (0 = no glint on lightbars)
 - `color_list` (array, read-only, v3.10l): Array of text colors (in IBM CGA attribute format), as configured in the `attr.ini` file
+- `box_styles` (array, read-only, v3.22): Array of the names of the box styles that `@BOX:RANDOM@` chooses from, for an `@BOX:style@` code or `putmsg_boxed()`
 - `uselect_items` (array, read-only, v3.21b): Array of items (each with a `name` and `num` property) enqueued via the `uselect()` method for user selection
 - `bars` (array, read-only, v3.22): Array of lightbar regions marked with `@BAR:cmd@` ... `@BAR@` codes in the displayed file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties, and a `hint` property when the command has a hint; emptied when the screen is cleared
 - `hints` (object, read-only, v3.22): Object of lightbar hints, by command, set by `@HINT:cmd@text` lines in the displayed file(s) or `add_hint()` (raw text: Ctrl-A and @-codes not expanded); emptied when the screen is cleared

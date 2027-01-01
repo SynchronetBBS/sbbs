@@ -16,6 +16,7 @@
 "use strict";
 
 load("sbbsdefs.js");
+require("key_defs.js", "KEY_UP");
 require("attr_option.js", "attr_option");
 if(typeof handle_failed_login != "function")
 	load("login_lib.js");
@@ -45,6 +46,12 @@ function load_options()
 		title: "@BBS@",
 		header: "\r\n\r\n",
 		footer: "",
+		background: "",
+		background_font_height: 16,
+		row: 0,
+		margin: "",
+		align: "center",
+		cols80: false,
 		box: "DOUBLE",
 		border_attr: "HY4",
 		title_attr: "HY4",
@@ -53,6 +60,14 @@ function load_options()
 		bar_attr: "B7",
 		hint_attr: "HB",
 		hints: true,
+		hint_row: 0,
+		palette: "",
+		fade_in: 0,
+		fade_out: 0,
+		music: "",
+		music_volume: 100,
+		music_fade: 1000,
+		idle_sound: "",
 		login_prompt: "\x01n\x01h\x01cLogin: \x01w",
 		password_prompt: "\x01n\x01c\x01hPassword: \x01w",
 		command_prompt: "\x01n\x01h\x01cYour choice: \x01w",
@@ -60,11 +75,14 @@ function load_options()
 		form_menu: "matrixlogin",
 		form_login: "Login:",
 		form_password: "Password:",
+		form_fast: "Fast logon",
+		form_fast_hint: "Check or use '!alias' to logon fast",
 		form_hint: "Leave blank to return to the menu",
 		form_field_attr: "HW0",
 		form_error_attr: "HR",
-		goodbye: "",
 		// (with delays, to be read before the terminal closes)
+		goodbye: "\x01/\x01n\x01h\x01cThanks for calling \x01w@BBS@\x01c!\x01n\r\n\x01.",
+		inactive: "\x01/\x01n\x01h\x01cYou've been inactive too long, disconnecting@ELLIPSIS@\x01n\r\n\x01.",
 		too_many_attempts: "\r\n\x01n\x01h\x01rToo many login attempts, disconnecting@ELLIPSIS@\x01n\r\n\x01.\x01.",
 	};
 	var login_opts = load("modopts.js", "login") || { email_passwords: true };
@@ -77,10 +95,16 @@ function load_options()
 	}
 	for(i in matrix_opts)
 		result[i] = matrix_opts[i];
+	// (see logon.js)
+	if((load("modopts.js", "logon") || {}).fast_logon !== true)
+		result.form_fast = "";
 	// Callers' scripts that wait for a prompt then send a name: any key that's
 	// typed starts the name
 	if(result.hotkeys === undefined)
 		result.hotkeys = !result.legacy_prompts;
+	// The same style each time a box is drawn, where @BOX:RANDOM@ chooses again
+	if(result.box == "RANDOM" && console.box_styles)
+		result.box = console.box_styles[random(console.box_styles.length)];
 	return result;
 }
 
@@ -89,6 +113,21 @@ var bar;
 var items = [];	// those on the menu, see available_items()
 var typed_name = "";	// the key that began a name typed at the menu
 var retry = null;	// the name and error message to show in the login form again
+var fast_logon = false;	// the login form's checkbox is checked
+var erased = false;	// part of the background, by editing a field of the form
+var menu_box = null;	// the size and row of the menu on the screen, see form_covers_menu()
+var message_shown = false;	// an error message, where the form's hint would be
+var over_menu = null;	// the form is to be drawn over the menu: see form_covers_menu()
+var placing_form = false;	// not the menu: see placement()
+var org_palette = null;	// the caller's own colors: see set_palette()
+var palette_set = false;	// the colors are the "palette" option's now
+var custom_colors = {};	// those that the "palette" option changes
+var fading_in = 0;	// the menu is being drawn in the dark: milliseconds to fade it in
+var image_shown = null;	// the background whose colors SyncTERM has now, see image_colors()
+var image_dark = false;	// and they're all black
+var font_size = null;	// the terminal's, see get_font_size()
+var backgrounds = {};	// those found, see show_background()
+var buffers_used = 0;	// of SyncTERM's, see background_saved()
 
 function clear_screen()
 {
@@ -98,6 +137,635 @@ function clear_screen()
 	else
 		console.clear_hotspots();	// (forgets the last menu's items too)
 	console.line_counter = 0;
+}
+
+// The terminal's current colors for these palette entries: an object of
+// "rgb:..." strings, or null if it doesn't report them all
+function read_palette(entries, timeout)
+{
+	var result = {};
+	var found = 0;
+	var input = "";
+
+	console.write("\x1b]4;" + entries.join(";?;") + ";?\x1b\\");
+	while(found < entries.length) {
+		var ch = console.inkey(K_CTRLKEYS, timeout || 3000);
+		if(!ch)
+			break;
+		input = (input + ch).replace(/\x1b\]4;(\d+);(rgb:[0-9a-f]+\/[0-9a-f]+\/[0-9a-f]+)(\x1b\\|\x07)/i
+			, function(report, entry, rgb) {
+				result[entry] = rgb;
+				found++;
+				return "";
+			});
+	}
+	if(input)	// typed ahead
+		console.ungetkeys(input);
+	return found < entries.length ? null : result;
+}
+
+// The size of the terminal's font (its character cells) in pixels: 0 if it
+// doesn't report it
+function get_font_size()
+{
+	if(font_size)
+		return font_size;
+	font_size = { width: 0, height: 0 };
+	var input = "";
+	// Every terminal answers the 2nd question: no need to wait for one that
+	// doesn't answer the 1st. (SyncTERM has its own, CSI t sets colors there)
+	console.write((console.cterm_version > 0 ? "\x1b[=3n" : "\x1b[16t") + "\x1b[5n");
+	while(!/\x1b\[0n/.test(input)) {
+		var ch = console.inkey(K_CTRLKEYS, 3000);
+		if(!ch)
+			break;
+		input += ch;
+	}
+	input = input.replace(/\x1b\[(?:=3|6);(\d+);(\d+)[nt]/, function(report, height, width) {
+		font_size = { width: Number(width), height: Number(height) };
+		return "";
+	}).replace("\x1b[0n", "");
+	if(input)	// typed ahead
+		console.ungetkeys(input);
+	return font_size;
+}
+
+function write_palette(colors)
+{
+	var str = "";
+
+	for(var i in colors)
+		str += ";" + i + ";" + colors[i];
+	if(str)
+		console.write("\x1b]4" + str + "\x1b\\");
+}
+
+// The same colors, at a brightness of 0.0 (black) to 1.0
+function dim(colors, level)
+{
+	var result = {};
+
+	for(var i in colors)
+		result[i] = "rgb:" + colors[i].substr(4).split("/").map(function(str) {
+			return format("%02x", Math.round(parseInt(str.substr(0, 2), 16) * level));
+		}).join("/");
+	return result;
+}
+
+// SyncTERM keeps the colors of a Sixel image in its palette, after its own, so
+// changing them changes an image that's already on the screen
+function image_colors(background)
+{
+	if(!background.colors) {
+		var first = console.cterm_version >= 2000 ? 290 : console.cterm_version >= 1319 ? 282 : 274;
+		var regex = /#(\d+);2;(\d+);(\d+);(\d+)/g;
+		var match;
+
+		background.colors = {};
+		while((match = regex.exec(background.sixel)))
+			background.colors[first + Number(match[1])] = "rgb:" + match.slice(2).map(function(percent) {
+				return format("%02x", Math.floor(Math.min(percent, 100) * 65535 / 100 / 256));
+			}).join("/");
+	}
+	return background.colors;
+}
+
+// The "fade_in" or "fade_out" option: 0 if the screen can't be faded
+function fade_time(name)
+{
+	if(!(options[name] > 0) || options.clear === false || !console.palette || !console.can_move)
+		return 0;
+	// (other terminals' images can't be faded)
+	if(get_background(options.background).sixel && !(console.cterm_version >= 1316))
+		return 0;
+	return Math.min(options[name], 5000);
+}
+
+function fade(from, to, ms)
+{
+	var steps = Math.max(1, Math.round(ms / 50));
+	var colors = {};
+	var i;
+
+	for(i in org_palette)
+		colors[i] = custom_colors[i] || org_palette[i];
+	if(image_shown) {
+		var image = image_colors(backgrounds[image_shown]);
+		for(i in image)
+			colors[i] = image[i];
+	}
+	for(i = 1; i <= steps && bbs.online && !js.terminated; i++) {
+		write_palette(dim(colors, from + (to - from) * i / steps));
+		if(i < steps)
+			mswait(ms / steps);
+	}
+	image_dark = !to;
+}
+
+// Fade in the menu, once the terminal has drawn it all: it answers a question
+// (a large image can take a while)
+function finish_fade_in()
+{
+	if(fading_in) {
+		read_palette([0], 30000);
+		fade(0, 1, fading_in);
+	}
+	fading_in = 0;
+}
+
+// The screen is to be cleared and the colors restored, after this
+function fade_out()
+{
+	var ms = palette_set ? fade_time("fade_out") : 0;
+
+	if(ms)
+		fade(1, 0, ms);
+}
+
+// Change colors as the "palette" option says, while the menu or login form is
+// displayed: only if they can be put back as they were. 'dark': all black, to
+// fade in.
+function set_palette(dark)
+{
+	var fades = fade_time("fade_in") || fade_time("fade_out");
+	if(palette_set || !(options.palette || fades) || !console.palette)
+		return;
+	var colors = {};
+	String(options.palette || "").split(",").forEach(function(str) {
+		if(!str)
+			return;
+		var match = str.match(/^\s*(\d+)\s*:\s*#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\s*$/i);
+		if(match && Number(match[1]) < 16)
+			colors[Number(match[1])] = "rgb:" + match.slice(2).join("/");
+		else
+			log(LOG_WARNING, "matrix: invalid palette color: " + str);
+	});
+	var entries = fades ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] : Object.keys(colors);
+	if(entries.length && !org_palette)
+		org_palette = read_palette(entries);
+	if(!entries.length || !org_palette) {
+		options.palette = "";
+		options.fade_in = options.fade_out = 0;
+		return;
+	}
+	custom_colors = colors;
+	write_palette(dark ? dim(org_palette, 0) : colors);
+	palette_set = true;
+}
+
+function restore_palette()
+{
+	if(palette_set)
+		write_palette(org_palette);
+	palette_set = false;
+}
+
+// The caller's time to press a key is the shorter of the 2 inactivity limits:
+// the other one (no data received) has no message that can be read, so it's
+// put off until after that
+var org_limits = null;
+
+function limit_inactivity()
+{
+	if(org_limits)
+		return;
+	org_limits = { key: console.max_getkey_inactivity, socket: console.max_socket_inactivity };
+	if(org_limits.socket > 0) {
+		if(!(org_limits.key > 0 && org_limits.key <= org_limits.socket))
+			console.max_getkey_inactivity = org_limits.socket;
+		console.max_socket_inactivity = console.max_getkey_inactivity * 2;
+	}
+	bbs.replace_text("InactivityAlert", "@JS:matrix_idle_alert@");
+	bbs.replace_text("CallBackWhenYoureThere", "@JS:matrix_idle_notice@");
+}
+
+function restore_inactivity()
+{
+	if(!org_limits)
+		return;
+	console.max_getkey_inactivity = org_limits.key;
+	console.max_socket_inactivity = org_limits.socket;
+	org_limits = null;
+	bbs.revert_text("InactivityAlert");
+	bbs.revert_text("CallBackWhenYoureThere");
+}
+
+// Called (by the @JS@ codes above) while waiting for a key
+Object.defineProperty(js.global, "matrix_idle_alert", { configurable: true, get: function() {
+	return options.idle_sound && console.play_sound && console.play_sound(options.idle_sound) ? "" : "\x07\x07\x07";
+} });
+
+Object.defineProperty(js.global, "matrix_idle_notice", { configurable: true, get: function() {
+	fade_out();
+	stop_music();
+	clear_screen();
+	restore_palette();
+	console.putmsg(options.inactive);
+	return "";
+} });
+
+var music_playing = false;
+
+function start_music()
+{
+	if(!options.music || music_playing || !console.play_music)
+		return;
+	try {
+		console.cache_sound(options.music);	// (may be larger than play_music() will send)
+		music_playing = console.play_music(options.music, options.music_volume);
+	} catch(e) {	// (e.g. an invalid volume)
+		log(LOG_WARNING, "matrix: music: " + e);
+		options.music = "";
+	}
+}
+
+function stop_music()
+{
+	if(music_playing)
+		console.stop_music(Number(options.music_fade) || 0);
+	music_playing = false;
+}
+
+// (also called by login_lib.js, after a failed login)
+var register_user = register_newuser;
+register_newuser = function()
+{
+	restore_palette();
+	restore_inactivity();
+	stop_music();
+	var result = register_user();
+	if(!result && bbs.online)
+		limit_inactivity();
+	return result;
+};
+
+function disconnect()
+{
+	restore_palette();	// (a terminal can keep its colors after the call)
+	stop_music();
+	bbs.hangup();
+}
+
+// SyncTERM can keep 2 copies of the screen: is there one of this background
+// (and what's around it)? If so, it needn't be sent again
+function background_saved(name)
+{
+	var saved = backgrounds[name] && backgrounds[name].saved;
+
+	return !!saved && saved.columns == console.screen_columns && saved.rows == console.screen_rows;
+}
+
+// Clear the screen, if what's on it won't be replaced by this background
+function clear_for(name)
+{
+	if(background_saved(name))
+		console.clear_hotspots();
+	else
+		clear_screen();
+}
+
+// The file (or undefined) in text/menu with this name and extension: the one
+// for this screen width, if there is one, as the BBS chooses a menu file
+function picture_file(name, ext)
+{
+	var dirs = [system.text_dir + "menu/"];
+
+	if(system.mods_dir)
+		dirs.unshift(system.mods_dir + "text/menu/");
+	for(var d = 0; d < dirs.length; d++) {
+		var path = dirs[d] + name;
+		var found = file_getcase(path + "." + console.screen_columns + "col." + ext);
+		if(found)
+			return found;
+		var widest = 0;
+		directory(path + ".c*." + ext).forEach(function(file) {
+			var match = file_getname(file).substr(name.length).match(/^\.c(\d+)\.[^.]+$/i);
+			if(match && Number(match[1]) <= console.screen_columns && Number(match[1]) > widest) {
+				widest = Number(match[1]);
+				found = file;
+			}
+		});
+		found = found || file_getcase(path + "." + ext);
+		if(found)
+			return found;
+	}
+	return undefined;
+}
+
+// One of the names that match a wildcard (e.g. "matrixbg*"), at random
+function random_picture(pattern)
+{
+	var names = {};
+	var exts = /\.(bin|ans|msg|asc)$/i;
+
+	if(console.sixel)
+		exts = /\.(sixel|bin|ans|msg|asc)$/i;
+	[system.mods_dir ? system.mods_dir + "text/menu/" : "", system.text_dir + "menu/"].forEach(function(dir) {
+		if(dir)
+			directory(dir + pattern + ".*").forEach(function(file) {
+				if(exts.test(file))
+					names[file_getname(file).replace(/\..*$/, "")] = true;
+			});
+	});
+	names = Object.keys(names);
+	return names.length ? names[random(names.length)] : pattern;
+}
+
+// Returns the image's data, or undefined if it isn't a Sixel file
+function load_sixel(path)
+{
+	var file = new File(path);
+
+	if(!file.open("rb"))
+		return undefined;
+	var data = file.read();
+	file.close();
+	// (what's before or after the image might move the cursor)
+	var start = data.search(/\x1bP[0-9;]*q/);
+	var end = data.indexOf("\x1b\\", start);
+	return start < 0 || end < 0 ? undefined : data.substring(start, end + 2);
+}
+
+// The image's size in pixels, from its raster attributes: 0 if it has none
+function sixel_size(image)
+{
+	var match = image.match(/^\x1bP[0-9;]*q\s*"(\d+);(\d+);(\d+);(\d+)/);
+
+	return match ? { width: match[2] * match[3], height: match[1] * match[4] } : { width: 0, height: 0 };
+}
+
+// Is this image no larger than the screen, or cut off by less than a character?
+function sixel_fits(image)
+{
+	var font = get_font_size();
+	var size = sixel_size(image);
+
+	return !font.width || !font.height
+		|| (size.width < (console.screen_columns + 1) * font.width && size.height < (console.screen_rows + 1) * font.height);
+}
+
+// A .bin file's size is in its SAUCE record: 80 columns if it doesn't have one
+function load_bin(path)
+{
+	var Graphic = load({}, "graphic.js");
+	var sauce = load({}, "sauce_lib.js").read(path);
+	var cols = sauce && sauce.cols ? sauce.cols : 80;
+	var size = sauce && sauce.filesize ? sauce.filesize : file_size(path);
+	var graphic = new Graphic(cols, Math.floor(size / (cols * 2)));
+
+	return graphic.height > 0 && graphic.load(path) ? graphic : undefined;
+}
+
+// The picture as the best type of file that there is and the terminal supports
+function find_background(name)
+{
+	var path;
+	var result;
+	var too_large;
+
+	if(/[*?]/.test(name))
+		name = random_picture(name);
+	if(console.sixel && (path = picture_file(name, "sixel"))) {
+		if((result = load_sixel(path))) {
+			if(sixel_fits(result))
+				return { sixel: result };
+			too_large = { sixel: result };
+		} else
+			log(LOG_WARNING, "matrix: not a Sixel image: " + path);
+	}
+	if((path = picture_file(name, "bin"))) {
+		if((result = load_bin(path)))
+			return { graphic: result };
+		log(LOG_WARNING, "matrix: failed to load " + path);
+	}
+	if(bbs.menu_exists(name))
+		return { menu: name };
+	if(too_large)
+		return too_large;
+	log(LOG_WARNING, "matrix: background not found: " + name);
+	return {};
+}
+
+function get_background(name)
+{
+	if(name && !backgrounds[name])
+		backgrounds[name] = find_background(name);
+	return backgrounds[name] || {};
+}
+
+// Display the picture that the menu or the form is drawn over, leaving the
+// cursor at the top of the screen. 'rows': only those need to be redrawn.
+function show_background(name, rows)
+{
+	if(!name || !console.can_move)
+		return;
+	var background = get_background(name);
+	var saved = background_saved(name);
+	if(options.clear === false && !rows && !saved)
+		console.clear(LIGHTGRAY, false);
+	var org_status = bbs.sys_status;
+	bbs.sys_status |= SS_PAUSEOFF;	// (a full screen isn't to be read before the menu)
+	console.gotoxy(1, 1);
+	if(saved) {
+		// (the copy doesn't have its own colors)
+		if(image_shown != name || image_dark != !!fading_in)
+			write_palette(dim(image_colors(background), fading_in ? 0 : 1));
+		console.write("\x1b_SyncTERM:P;Paste;B=" + background.saved.buffer + "\x1b\\");
+	} else if(background.sixel) {
+		var image = background.sixel;
+		if(fading_in)
+			image = image.replace(/#(\d+);2;\d+;\d+;\d+/g, "#$1;2;0;0;0");
+		// SyncTERM can cut an image off at the bottom of the screen, instead of
+		// scrolling (DECSDM: saved, set and restored)
+		// The BBS doesn't know that an image moves the cursor
+		console.write((console.cterm_version > 0
+			? "\x1b[?80s\x1b[?80h" + image + "\x1b[?80u" : image) + "\x1b[H");
+		if(console.cterm_version >= 1316 && !rows && (background.saved || buffers_used < 2)) {
+			background.saved = {
+				buffer: background.saved ? background.saved.buffer : buffers_used++,
+				columns: console.screen_columns,
+				rows: console.screen_rows
+			};
+			console.write("\x1b_SyncTERM:P;Copy;B=" + background.saved.buffer + "\x1b\\");
+		}
+	}
+	if(background.sixel && console.cterm_version >= 1316) {
+		image_shown = name;
+		image_dark = !!fading_in;
+	}
+	if(background.graphic) {
+		var graphic = background.graphic;
+		var width = Math.min(graphic.width, console.screen_columns);
+		var left = Math.max(0, Math.floor((screen_width() - width) / 2)) + 1;
+		var height = Math.min(graphic.height, console.screen_rows);
+		if(!rows)
+			graphic.draw(left, 1, width, height);
+		else
+			rows.forEach(function(row) {
+				if(row <= height)
+					graphic.draw(left, row, width, 1, 0, row - 1);
+			});
+	} else if(background.menu)
+		bbs.menu(background.menu, P_NOERROR | P_NOSCROLL | print_mode(), options);
+	if(!(org_status & SS_PAUSEOFF))
+		bbs.sys_status &= ~SS_PAUSEOFF;
+	console.attributes = LIGHTGRAY;
+	console.gotoxy(1, 1);
+	console.line_counter = 0;
+}
+
+// The columns that everything is placed in: the first 80 of a wider screen with
+// the "cols80" option, where a Sixel image is
+function screen_width()
+{
+	return options.cols80 === true ? Math.min(80, console.screen_columns) : console.screen_columns;
+}
+
+// The same, for the BBS to place boxes and centered lines
+function print_mode()
+{
+	return options.cols80 === true ? P_80COLS : P_NONE;
+}
+
+function form_background()
+{
+	return options.form_background === undefined ? options.background : options.form_background;
+}
+
+// The "row", "margin" or "align" option, or the form's own (e.g. "form_align")
+function placement(name)
+{
+	return String(placing_form && options["form_" + name] !== undefined ? options["form_" + name] : options[name]);
+}
+
+// The screen row that's at the same place on the background, if that's an image,
+// as 'row' is with a font of the height that the options were chosen for
+function image_row(row)
+{
+	var height = parseInt(options.background_font_height, 10) || 0;
+
+	if(row < 2 || height < 1 || !get_background(placing_form ? form_background() : options.background).sixel)
+		return row;
+	return Math.round((row - 1) * height / (get_font_size().height || height)) + 1;
+}
+
+// The "row" option as a screen row, if it isn't negative
+function box_row()
+{
+	return image_row(parseInt(placement("row"), 10) || 0);
+}
+
+// The top row of a box that's placed from the bottom of the screen (a negative
+// "row" option), 'height' rows with those below it
+function bottom_row(height)
+{
+	return Math.max(1, console.screen_rows + 2 + parseInt(placement("row"), 10) - height);
+}
+
+// What's above the menu or the form. 'height': the rows that it takes, if known
+// (with the one that the cursor is left on), to place it from the bottom.
+function show_header(height)
+{
+	var row = box_row();
+
+	console.putmsg(options.header, print_mode());
+	if(row < 0)
+		row = height ? bottom_row(height) : 0;
+	if(row > 0 && console.can_move)
+		console.gotoxy(1, row);
+}
+
+// The columns to keep clear at the left and right ("margin" option, as the
+// @MARGIN@ code has them) and how many are left: all, on a narrow screen
+function area()
+{
+	var margin = placement("margin").split(",");
+	var left = parseInt(margin[0], 10) || 0;
+	var right = margin.length > 1 ? parseInt(margin[1], 10) || 0 : left;
+
+	if(left < 0 || right < 0 || screen_width() - left - right < 40)
+		left = right = 0;
+	return { left: left, right: right, width: screen_width() - left - right };
+}
+
+// The @-codes that place a box: the "margin" and "align" options
+function layout_codes()
+{
+	var a = area();
+	var align = placement("align").toUpperCase();
+
+	return (a.left || a.right ? "@MARGIN:" + a.left + "," + a.right + "@" : "")
+		+ (align == "LEFT" || align == "RIGHT" ? "@BLOCK:" + align + "@" : "");
+}
+
+// The columns to the left of text of this width that's aligned as a box is
+function indent(width)
+{
+	var a = area();
+	var room = a.width - width;
+
+	switch(placement("align").toLowerCase()) {
+		case "left":
+			room = 0;
+			break;
+		case "right":	// (not in the screen's last column)
+			room -= a.right ? 0 : 1;
+			break;
+		default:
+			room = Math.floor(room / 2);
+			break;
+	}
+	return a.left + Math.max(0, room);
+}
+
+// The screen row of the hints when that's not below the box, else 0 ("hint_row"
+// option: negative is counted from the bottom, -1 is the last row)
+function hint_row()
+{
+	var row = parseInt(options.hint_row, 10) || 0;
+
+	if(!row || !console.can_move)
+		return 0;
+	if(row < 0)
+		row += console.screen_rows + 1;
+	else
+		row = image_row(row);
+	return Math.max(1, Math.min(row, console.screen_rows));
+}
+
+// The width of the longest hint
+function hint_width()
+{
+	var width = 1;
+
+	// (no wider than the hints, to not blank the rest of a background's row)
+	for(var i = 0; i < items.length; i++) {
+		if(items[i].hint)
+			width = Math.max(width, text_width(items[i].hint));
+	}
+	return Math.min(width, area().width - 1);
+}
+
+// The @-code that the highlighted item's hint is displayed at
+function hint_field()
+{
+	var align = placement("align").toLowerCase();
+
+	return attr_option(options.hint_attr)
+		+ "@HINTHERE|" + (align == "left" ? "L" : align == "right" ? "R" : "C") + hint_width() + "@\x01n";
+}
+
+// Display a line of text below the form
+function show_line(str)
+{
+	if(!layout_codes() && options.cols80 !== true) {
+		console.center(str);
+		return;
+	}
+	console.creturn();
+	console.right(indent(text_width(str)));
+	console.print(str);
+	console.newline();
 }
 
 // The items this caller may choose, in the order they're listed
@@ -181,11 +849,21 @@ function text_width(text)
 // (e.g. a long BBS name) that doesn't fit there isn't displayed at all
 function box_title()
 {
-	var room = console.screen_columns - 9;	// (corners, ends, spaces, a line each side)
+	var room = area().width - 9;	// (corners, ends, spaces, a line each side)
 
 	if(text_width(options.title) <= room)
 		return options.title;
 	return strip_ctrl_a(bbs.expand_atcodes(options.title)).substr(0, room);
+}
+
+// The width of the longest item
+function items_width()
+{
+	var width = 0;
+
+	for(var i = 0; i < items.length; i++)
+		width = Math.max(width, text_width(item_text(items[i])));
+	return width;
 }
 
 // The menu, as the display file it could be
@@ -193,17 +871,17 @@ function menu_text()
 {
 	var text = "";
 	var lines = [];
-	var width = 0;
+	var width = items_width();
 	var i;
 
 	for(i = 0; i < items.length; i++) {
 		if(options.hints && items[i].hint)
 			text += "@HINT:" + items[i].key + "@" + items[i].hint + "\r\n";
 		lines[i] = item_text(items[i]);
-		width = Math.max(width, text_width(lines[i]));
 	}
-	text += "@BARATTR:" + options.bar_attr + "@";
-	text += attr_option(options.border_attr) + "@BOX:" + options.box + "@\r\n";
+	// (just before the box: other codes after them would start an indented line)
+	text += "@BARATTR:" + options.bar_attr + "@" + attr_option(options.border_attr)
+		+ layout_codes() + "@BOX:" + options.box + "@\r\n";
 	if(options.title)
 		text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
 	for(i = 0; i < items.length; i++) {
@@ -212,21 +890,40 @@ function menu_text()
 			+ "@BAR@\r\n";
 	}
 	text += "@BOX:OFF@\r\n\x01n";
-	if(options.hints && bar.usable())
-		text += attr_option(options.hint_attr) + "@HINTHERE|C" + (console.screen_columns - 1) + "@\x01n\r\n";
+	if(options.hints && bar.usable() && !hint_row())
+		// (@POS@ displays spaces, over a background, unless the line is laid out)
+		text += (layout_codes() ? "@POS:" + (indent(hint_width()) + 1) : "@RIGHT:" + indent(hint_width()))
+			+ "@" + hint_field() + "\r\n";
 	return text;
 }
 
 function show_menu()
 {
-	clear_screen();
-	console.putmsg(options.header);
+	placing_form = false;
+	// (not when returning from the login form)
+	fading_in = palette_set ? 0 : fade_time("fade_in");
+	clear_for(options.background);
+	set_palette(fading_in);
+	if(!palette_set)
+		fading_in = 0;
+	show_background(options.background);
 	// (a wildcard, e.g. "matrix*", is one of the matching files at random)
-	if(!options.menu
-		|| (!/[*?]/.test(options.menu) && !bbs.menu_exists(options.menu))
-		|| !bbs.menu(options.menu, P_NOERROR, options))
-		console.putmsg(menu_text());
-	console.putmsg(options.footer);
+	var file = options.menu && (/[*?]/.test(options.menu) || bbs.menu_exists(options.menu));
+	// (the box's top and bottom, the hint and the row that the cursor is left on)
+	show_header(file ? 0 : items.length + 3 + (options.hints && bar.usable() ? 1 : 0));
+	menu_box = null;
+	if(!file || !bbs.menu(options.menu, P_NOERROR | print_mode(), options)) {
+		// (each item has a space on each side, and the box a border and a space)
+		menu_box = { row: console.current_row + 1, width: items_width() + 6, height: items.length + 2 };
+		if(options.hints && bar.usable() && hint_row()) {
+			var row = console.current_row + 1;
+			console.gotoxy(indent(hint_width()) + 1, hint_row());
+			console.putmsg(hint_field());
+			console.gotoxy(1, row);
+		}
+		console.putmsg(menu_text(), print_mode());
+	}
+	console.putmsg(options.footer, print_mode());
 	if(!bar.usable())
 		console.putmsg(options.command_prompt);
 }
@@ -242,6 +939,8 @@ function choose_item()
 		keys += items[i].key;
 	bar.refresh();
 	bar.restrict(keys);	// (a display file may have items that aren't available)
+	finish_fade_in();
+	start_music();
 	while(!item && bbs.online && !js.terminated) {
 		var key = bar.getkey(undefined, K_NONE);
 		if(typed_name) {
@@ -284,9 +983,78 @@ function create_bar()
 	return menubar;
 }
 
+// Will the login form be displayed over the menu (but its hint)? Then the
+// screen needn't be cleared, nor a background image sent again. Returns the rows
+// of the menu that are to be erased, as the form isn't as tall, or null if not
+function form_covers_menu(item)
+{
+	if(!menu_box || item.action !== login || item.menu || item.exec || item.eval
+		|| options.clear === false || options.footer || !bar.usable() || !form_usable()
+		|| form_background() != options.background
+		|| (options.form_menu && bbs.menu_exists(options.form_menu)))
+		return null;
+	// (a long title, or corners, can make the menu's box wider than its items)
+	var menu_width = Math.max(menu_box.width, text_width(box_title()) + 10);
+	var menu_left = indent(menu_width);
+	var menu_row = box_row();
+	placing_form = true;
+	var width = form_width();
+	var left = indent(width);
+	var row = box_row();
+	if(row < 0)
+		row = bottom_row(form_rows());
+	else if(row == menu_row)	// (0: below the header, as the menu is)
+		row = menu_box.row;
+	placing_form = false;
+	if(left > menu_left || left + width < menu_left + menu_width || row < 1)
+		return null;
+	var end = row + form_rows() - 2;
+	var menu_end = menu_box.row + menu_box.height;
+	if(row <= menu_box.row && end >= menu_end)
+		return [];
+	// (part of an image can't be displayed again)
+	var background = backgrounds[options.background];
+	if(row < menu_box.row || end > menu_end || (background && !background.graphic))
+		return null;
+	var rows = [];
+	for(var i = menu_box.row; i < menu_end; i++) {
+		if(i < row || i >= end)
+			rows.push(i);
+	}
+	return rows;
+}
+
+function erase_rows(rows)
+{
+	if(backgrounds[options.background])
+		show_background(options.background, rows);
+	else
+		rows.forEach(function (row) {
+			console.attributes = LIGHTGRAY;
+			console.gotoxy(1, row);
+			console.cleartoeol();
+		});
+}
+
+function erase_hint()
+{
+	if(!options.hints)
+		return;
+	console.attributes = LIGHTGRAY;
+	console.gotoxy(indent(hint_width()) + 1, hint_row() || menu_box.row + menu_box.height);
+	console.print(format("%*s", hint_width(), ""));
+}
+
 function run_item(item)
 {
-	clear_screen();
+	over_menu = form_covers_menu(item);
+	var form_only = item.action === login && !item.menu && !item.exec && !item.eval && form_usable();
+	if(!form_only)
+		fade_out();
+	if(!over_menu)
+		clear_for(form_only ? form_background() : undefined);
+	if(!form_only)
+		restore_palette();
 	if(item.menu)
 		bbs.menu(item.menu, P_NONE, options);
 	if(item.exec)
@@ -309,6 +1077,9 @@ function run_item(item)
 
 function logged_in()
 {
+	restore_palette();
+	restore_inactivity();
+	stop_music();
 	bbs.logon();
 	exit();
 }
@@ -343,7 +1114,7 @@ function login()
 			logged_in();
 			break;
 		case "blocked":
-			bbs.hangup();
+			disconnect();
 			return 0;
 		case "retry":
 			console.pause();
@@ -360,19 +1131,47 @@ function form_usable()
 	return options.form !== false && !options.legacy_prompts && !!console.can_move;
 }
 
+// The form's box, with the line below it and the row that the cursor is left on
+function form_rows()
+{
+	return form_has_checkbox() ? 7 : 6;
+}
+
+// (not for a display file, which has one or not)
+function form_has_checkbox()
+{
+	return !!options.form_fast && text_width(options.form_fast) + 4 <= form_field_width();
+}
+
+function form_label_width()
+{
+	return Math.max(text_width(options.form_login), text_width(options.form_password));
+}
+
+function form_field_width()
+{
+	// (less the box's sides and padding, the space after the label and the last column)
+	return Math.max(1, Math.min(LEN_PASS, area().width - form_label_width() - 8));
+}
+
+// The width of the form's box
+function form_width()
+{
+	return form_label_width() + 1 + form_field_width() + 6;
+}
+
 // The form, as the display file (the "form_menu" option) it could be: its
-// fields are the spaces of a @BAR:login@ and a @BAR:password@ item
+// fields are the spaces of a @BAR:login@ and a @BAR:password@ item, and its
+// checkbox (optional) is a @BAR:fast@ item, e.g. @BAR:fast@[ ] Fast logon@BAR@
 function form_text()
 {
 	var names = ["login", "password"];
-	var label_width = Math.max(text_width(options.form_login), text_width(options.form_password));
-	// (less the box's sides and padding, the space after the label and the last column)
-	var width = Math.max(1, Math.min(LEN_PASS, console.screen_columns - label_width - 8));
-	var text = attr_option(options.border_attr) + "@BOX:" + options.box + ":2@\r\n";
+	var label_width = form_label_width();
+	var width = form_field_width();
+	var text = attr_option(options.border_attr) + layout_codes() + "@BOX:" + options.box + ":2@\r\n";
 
 	if(options.title)
 		text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
-	text += "\r\n";
 	for(var i = 0; i < names.length; i++) {
 		var label = options["form_" + names[i]];
 		text += attr_option(options.item_attr) + label
@@ -380,7 +1179,9 @@ function form_text()
 			+ attr_option(options.form_field_attr) + "@BAR:" + names[i] + "@"
 			+ format("%*s", width, "") + "@BAR@" + attr_option(options.item_attr) + "\r\n";
 	}
-	return text + "\r\n@BOX:OFF@\r\n\x01n";
+	if(form_has_checkbox())
+		text += format("%*s", label_width + 1, "") + "@BAR:fast@[ ] " + options.form_fast + "@BAR@\r\n";
+	return text + "@BOX:OFF@\r\n\x01n";
 }
 
 // Display the form, returns where its fields are and the row below it, or
@@ -390,11 +1191,11 @@ function show_form(text)
 	var form = { top: console.current_row + 1 };
 
 	console.clear_hotspots();	// (forgets the menu's items)
-	console.putmsg(options.header);
+	show_header(text === undefined ? 0 : form_rows());
 	if(text === undefined)
-		bbs.menu(options.form_menu, P_NOERROR, options);
+		bbs.menu(options.form_menu, P_NOERROR | print_mode(), options);
 	else
-		console.putmsg(text);
+		console.putmsg(text, print_mode());
 	if(console.current_column > 0)
 		console.newline();
 	var fields = console.bars;
@@ -403,7 +1204,82 @@ function show_form(text)
 	form.below = console.current_row + 1;
 	console.clear_hotspots();	// the fields aren't for clicking
 	console.line_counter = 0;
-	return form.login && form.password ? form : null;
+	if(!form.login || !form.password)
+		return null;
+	if(!options.form_fast)
+		delete form.fast;
+	if(form.fast) {
+		show_checkbox(form.fast);
+		console.attributes = LIGHTGRAY;
+		console.gotoxy(1, form.below);
+		// Ctrl-R makes getstr() return, with what's been typed so far
+		console.add_hotspot("\x12", /* hungry: */false, form.fast.x - 1, form.fast.x + form.fast.width - 2, form.fast.y - 1);
+	}
+	return form;
+}
+
+// Go to where the checkbox is marked: in its brackets, if it has them
+function goto_checkbox(field)
+{
+	console.gotoxy(field.x + (field.width >= 3 ? 1 : 0), field.y);
+	console.attributes = field.attr;
+}
+
+function show_checkbox(field)
+{
+	goto_checkbox(field);
+	console.putmsg(fast_logon ? "@CHECKMARK@" : " ", P_SAVEATR);
+}
+
+function toggle_checkbox(field)
+{
+	fast_logon = !fast_logon;
+	show_checkbox(field);
+}
+
+// getstr() returned because the checkbox was clicked
+function checkbox_clicked(form, status)
+{
+	return !!form.fast && !!(status & CON_REDRAW) && console.key_clicked;
+}
+
+// The checkbox has been moved to: returns the field to go to next, "" to log
+// on or "quit"
+function choose_checkbox(form)
+{
+	while(bbs.online && !js.terminated) {
+		goto_checkbox(form.fast);
+		var key = console.getkey(K_UPPER);
+		if(console.aborted)
+			return "quit";
+		switch(key) {
+			case " ":
+			case "X":
+				toggle_checkbox(form.fast);
+				break;
+			case "\x12":
+				if(console.key_clicked)
+					toggle_checkbox(form.fast);
+				break;
+			case "\r":
+				return "";
+			case "\t":
+				return "login";
+			case KEY_UP:
+			case KEY_LEFT:
+			case "\b":
+				return "password";
+			case "\x1b":
+				var next = console.inkey(K_NONE, 0);
+				if(next != "[" && next != "O") {
+					console.ungetkeys(next, /* insert: */true);
+					return "quit";
+				}
+				console.clearkeybuffer();	// an unsupported key's sequence
+				break;
+		}
+	}
+	return "";
 }
 
 function goto_field(field)
@@ -413,11 +1289,12 @@ function goto_field(field)
 }
 
 // Go to the row below the form, erasing what was displayed there
-function goto_below(form)
+function goto_below(form, keep)
 {
-	console.print("\x01n");
+	console.attributes = LIGHTGRAY;
 	console.gotoxy(1, form.below);
-	console.print("\x01J");
+	if(!keep)
+		console.print("\x01J");
 }
 
 // Will bbs.login() need a password for this login ID? (if not known to, it
@@ -434,24 +1311,54 @@ function needs_password(name)
 	return found.is_sysop || !!found.security.password;
 }
 
-// Returns the password entered in its field, or null to go back to the login
-// ID: up-arrow, or left-arrow from the start of the field
-function get_password(field)
+// Returns the password entered in its field, false to quit the form (Esc or
+// Ctrl-C) or null to go back to the login ID: up-arrow, or left-arrow from the
+// start of the field. Down-arrow and Tab go to the checkbox, if there is one
+function get_password(form)
 {
 	var str = "";
 
 	while(bbs.online && !js.terminated) {
-		goto_field(field);
+		goto_field(form.password);
 		console.status |= CON_PASSWORD;
 		// (without K_AUTODEL, K_EDIT clears the rest of the line)
+		// (K_MSG: down-arrow is the same as Enter, but control characters are allowed)
 		str = console.getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB | K_EDIT | K_LEFTEXIT
-			| (str ? K_USEOFFSET : K_AUTODEL));
+			| (form.fast ? K_MSG : 0) | (str ? K_USEOFFSET : K_AUTODEL)).replace(/[\x00-\x1f]/g, "");
 		console.status &= ~CON_PASSWORD;
-		if(console.status & (CON_UPARROW | CON_LEFTARROW))
+		var status = console.status;
+		if(console.aborted || (status & CON_ESC))
+			return false;
+		if(status & (CON_UPARROW | CON_LEFTARROW))
 			return null;
+		if(checkbox_clicked(form, status)) {
+			toggle_checkbox(form.fast);
+			continue;
+		}
 		// Backspace at the start of the field, etc. end the input too
-		if(!(console.status & (CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)))
+		if(status & (CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)) {
+			erased = true;
+			continue;
+		}
+		if(!form.fast || !(status & (CON_DOWNARROW | CON_TAB)))
 			break;
+		change_form_hint(form, options.form_fast_hint);
+		var next = choose_checkbox(form);
+		if(next != "quit")
+			change_form_hint(form, options.form_hint);
+		switch(next) {
+			case "quit":
+				return false;
+			case "login":
+				return null;
+			case "password":
+				console.getstr_offset = str.length;
+				continue;
+		}
+		// Where Enter in the password field leaves the cursor
+		console.attributes = LIGHTGRAY;
+		console.gotoxy(1, form.password.y + 1);
+		break;
 	}
 	return str;
 }
@@ -467,7 +1374,7 @@ function login_in_form(name, form, password)
 	// Not asked for a password: don't wait (for the failed login delay) in its
 	// field, as if it was
 	if(password === undefined && !bbs.pending_login)
-		goto_below(form);
+		goto_below(form, /* keep: */!!form_background());
 	var row = console.current_row;
 
 	bbs.replace_text("UnknownUser", "");
@@ -487,31 +1394,88 @@ function login_in_form(name, form, password)
 	return (password === undefined && console.current_row == row ? unknown : invalid).trim();
 }
 
-// Editing a field may have cleared the rest of its line
-function redraw_form(form, text)
+// 'message': there's an error message in the hint's place, below the form
+function show_form_hint(message)
 {
-	console.print("\x01n");
+	message_shown = !!message && !hint_row();
+	if(options.form_hint && !message_shown)
+		display_form_hint(options.form_hint);
+}
+
+function display_form_hint(text)
+{
+	var width = text_width(text);
+	// (as wide as the hint that it replaces, or that will replace it)
+	if(form_has_checkbox() && options.form_fast_hint) {
+		var spaces = Math.max(text_width(options.form_hint), text_width(options.form_fast_hint)) - width;
+		text = format("%*s", Math.floor(spaces / 2), "") + text + format("%*s", Math.ceil(spaces / 2), "");
+		width += spaces;
+	}
+	text = attr_option(options.hint_attr) + text + "\x01n";
+	if(hint_row()) {	// (the last row: no line break after it)
+		console.gotoxy(indent(width) + 1, hint_row());
+		console.print(text);
+	} else
+		show_line(text);
+}
+
+// Replace the hint, unless there's an error message in its place
+function change_form_hint(form, text)
+{
+	if(!options.form_fast_hint || message_shown)
+		return;
+	console.gotoxy(1, form.below);
+	display_form_hint(text);
+}
+
+// Editing a field may have cleared the rest of its line (an image, which may
+// be large, is only sent again when that's likely)
+function redraw_form(form, text, message)
+{
+	var name = form_background();
+	var whole = false;	// the picture, so the hint was erased
+	if(erased || !(backgrounds[name] && backgrounds[name].sixel)) {
+		show_background(name, [form.login.y, form.password.y]);
+		whole = !!backgrounds[name] && !backgrounds[name].graphic;
+	}
+	erased = false;
+	console.attributes = LIGHTGRAY;
 	console.gotoxy(1, form.top);
-	return show_form(text) || form;
+	form = show_form(text) || form;
+	if(whole)
+		show_form_hint(message);
+	return form;
 }
 
 // Returns the login ID entered in its field, or null to quit the form:
-// Backspace in an empty field
-function get_login_id(field, str)
+// Esc, or Backspace in an empty field
+function get_login_id(form, str)
 {
 	var edit = K_EDIT | K_AUTODEL;
 
 	while(bbs.online && !js.terminated) {
 		var blank = !str;
-		goto_field(field);
+		goto_field(form.login);
 		str = console.getstr(str, LEN_ALIAS
 			, K_UPRLWR | K_TAB | K_ANSI_CPR | K_NOCRLF | K_LEFTEXIT | K_MSG | (blank ? 0 : edit));
 		// K_MSG: down-arrow is the same as Enter, but control characters are allowed
 		str = str.replace(/[\x00-\x1f]/g, "");
-		if(!(console.status & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)))
+		if(checkbox_clicked(form, console.status)) {
+			toggle_checkbox(form.fast);
+			// Typed again, as editing it would erase the rest of the line
+			console.ungetkeys(str.split("").reverse().join(""), /* insert: */true);
+			str = "";
+			continue;
+		}
+		if(!(console.status & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW | CON_ESC))) {
+			console.clear_hotspots();
 			return truncsp(str);
-		if(blank && !str && (console.status & CON_BACKSPACE))
+		}
+		if((console.status & CON_ESC) || (blank && !str && (console.status & CON_BACKSPACE))) {
+			console.clear_hotspots();
 			return null;
+		}
+		erased = true;
 		edit = K_EDIT | K_USEOFFSET;	// nowhere to go: continue where the cursor was
 	}
 	return "";
@@ -525,11 +1489,27 @@ function form_login(supplied_name)
 	var str;
 
 	retry = null;
+	erased = false;
+	if(!again)
+		fast_logon = false;
+	set_palette();
+	if(over_menu) {
+		erase_hint();
+		if(over_menu.length)
+			erase_rows(over_menu);
+		console.gotoxy(1, 1);
+		console.line_counter = 0;
+	} else
+		show_background(form_background());
+	placing_form = true;
+	over_menu = null;
+	menu_box = null;
 	if(options.form_menu && bbs.menu_exists(options.form_menu)) {
 		form = show_form();
 		if(!form) {
 			log(LOG_WARNING, "matrix: " + options.form_menu + " needs a @BAR:login@ and a @BAR:password@ field");
 			clear_screen();
+			show_background(form_background());
 		}
 	}
 	if(!form)
@@ -537,12 +1517,12 @@ function form_login(supplied_name)
 	if(!form) {	// (e.g. too narrow a screen)
 		options.form = false;
 		clear_screen();
+		restore_palette();
 		return login();
 	}
 	if(again)
-		console.center(attr_option(options.form_error_attr) + again.message + "\x01n");
-	else if(options.form_hint)
-		console.center(attr_option(options.hint_attr) + options.form_hint + "\x01n");
+		show_line(attr_option(options.form_error_attr) + again.message + "\x01n");
+	show_form_hint(again);
 
 	var password;
 	str = again ? again.name : "";
@@ -551,44 +1531,56 @@ function form_login(supplied_name)
 	else {
 		if(typed_name)
 			console.ungetkeys(typed_name, /* insert: */true);
-		str = get_login_id(form.login, str);
+		str = get_login_id(form, str);
 	}
 	while(true) {
+		if(form.fast && str && str.charAt(0) == "!") {	// see bbs.login()
+			fast_logon = true;
+			str = str.charAt(1).toUpperCase() + str.substr(2);
+		}
 		if(str === null)
 			return 0;
 		if(!str)
 			return 1;
 		if(str.toUpperCase() == "NEW") {
+			fade_out();
 			clear_screen();
+			restore_palette();
 			return newuser();
 		}
-		form = redraw_form(form, text);
+		form = redraw_form(form, text, again);
 		goto_field(form.login);
 		console.print(str);
 		goto_field(form.password);
 		if(!needs_password(str))
 			break;
-		password = get_password(form.password);
+		password = get_password(form);
 		if(password !== null)
 			break;
-		form = redraw_form(form, text);
-		str = get_login_id(form.login, str);
+		form = redraw_form(form, text, again);
+		str = get_login_id(form, str);
 	}
-	if(!bbs.online)
+	console.clear_hotspots();
+	if(!bbs.online || password === false)
 		return 0;
-	var result = login_in_form(str, form, password);
-	goto_below(form);
+	var fast = form.fast && fast_logon && str.charAt(0) != "*";
+	var result = login_in_form((fast ? "!" : "") + str, form, password);
+	if(result === true && options.clear !== false) {
+		fade_out();
+		clear_screen();
+	} else
+		goto_below(form);
 	if(result === true)
 		logged_in();
 	if(!bbs.online)
 		return 0;
-	console.center(attr_option(options.form_error_attr) + result + "\x01n");
+	show_line(attr_option(options.form_error_attr) + result + "\x01n");
 	switch(handle_failed_login(str, options)) {
 		case "newuser":
 			logged_in();
 			break;
 		case "blocked":
-			bbs.hangup();
+			disconnect();
 			return 0;
 		case "retry":
 			console.pause();
@@ -639,7 +1631,7 @@ function sysinfo()
 function hangup()
 {
 	console.putmsg(options.goodbye);
-	bbs.hangup();
+	disconnect();
 	return 0;
 }
 
@@ -664,6 +1656,7 @@ function main()
 	limit_last_node_inactivity();
 	if(options.pause)	// let the caller read the answer screen
 		console.pause();
+	limit_inactivity();
 
 	var attempts = 0;
 	while(bbs.online && !js.terminated && attempts < options.login_prompts) {
@@ -672,6 +1665,9 @@ function main()
 		bbs.nodesync();
 		if(options.legacy_prompts)
 			console.print("NN: \x01[");
+		// Set by a No at the answer screen's [More] prompt: nothing would be
+		// displayed, and replies from the terminal would be taken as typed
+		console.aborted = false;
 		if(retry)	// back to the login form, not the menu
 			typed_name = "";
 		else {
@@ -686,7 +1682,8 @@ function main()
 	if(bbs.online && !js.terminated)
 		console.putmsg(options.too_many_attempts);
 	if(bbs.online)
-		bbs.hangup();
+		disconnect();
 }
 
+js.on_exit("restore_palette(); restore_inactivity(); stop_music();");	// (e.g. terminated by the sysop)
 main();

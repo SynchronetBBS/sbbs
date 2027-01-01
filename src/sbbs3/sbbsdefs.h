@@ -552,6 +552,8 @@ typedef enum {                       // Values for xtrn_t.event
 #define CON_MOUSE_CLK_PASSTHRU  (1 << 24) // Pass-through unhandled mouse button-click reports
 #define CON_MOUSE_REL_PASSTHRU  (1 << 25) // Pass-through unhandled mouse button-release reports
 #define CON_MOUSE_SCROLL        (1 << 26) // Mouse-reports enabled for non-hotspots (e.g. scroll-wheel)
+#define CON_TAB                 (1 << 27) // Tab hit, exiting from getstr()
+#define CON_ESC                 (1 << 28) // Esc hit, exiting from getstr(K_LEFTEXIT | K_TAB)
 #define CON_CR_CLREOL           (1U << 31)// outchar('\r') clears to end-of-line first
 
 // Number of milliseconds
@@ -766,6 +768,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define P_80COLS    (1 << 23)     // Format output for 80-column display
 #define P_NOAPC     (1 << 24)     // Strip APC strings (e.g. SyncTERM commands) from untrusted text
 #define P_EARLYPAUSE (1 << 25)    // Auto-pause before output on the last row (pre-v3.22)
+#define P_NOSCROLL  (1 << 26)     // Stop at the bottom right of the screen, don't pause or scroll
 
 #define P_XATTR_SHIFT 20
 #define P_WILDCAT   (SM_WILDCAT  << P_XATTR_SHIFT)

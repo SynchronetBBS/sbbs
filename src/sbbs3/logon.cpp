@@ -207,7 +207,7 @@ bool sbbs_t::logon_process()
 		term->cols = useron.cols;
 	update_nodeterm();
 	if (birthdate_is_valid(&cfg, useron.birth) && tm.tm_mon + 1 == getbirthmonth(&cfg, useron.birth) && tm.tm_mday == getbirthday(&cfg, useron.birth)
-	    && !(useron.rest & UREST_QWK_NODE)) {
+	    && !(useron.rest & UREST_QWK_NODE) && !useron_is_guest()) {
 		if (text[HappyBirthday][0]) {
 			bputs(text[HappyBirthday]);
 			pause();
@@ -396,6 +396,7 @@ bool sbbs_t::logon_process()
 		putnodedat(cfg.node_num, &thisnode);
 	}
 
+	clearabort();       // N at a pause above isn't for the messages waiting
 	getsmsg(useron.number);         /* Moved from further down */
 	sync();
 	c = 0;

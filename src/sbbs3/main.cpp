@@ -2049,8 +2049,10 @@ void input_thread(void *arg)
 			if (sbbs->socket_inactive > sbbs->max_socket_inactivity) {
 				lprintf(LOG_NOTICE, "Node %d maximum socket inactivity exceeded: %u seconds"
 				        , sbbs->cfg.node_num, sbbs->max_socket_inactivity.load());
-				if (!sftp_only)
+				if (!sftp_only) {
 					sbbs->bputs(text[CallBackWhenYoureThere]);
+					sbbs->WaitForOutbufDrained(1000);
+				}
 				break;
 			}
 		}

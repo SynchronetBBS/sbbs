@@ -51,6 +51,9 @@
   and are sent nothing at all, nor is a user who has turned ANSI off.
   Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
+- New `@NOSCROLL@` @-code (and `P_NOSCROLL` mode for scripts) stops displaying
+  a file at the bottom right corner of the screen, without a pause or
+  scrolling, e.g. for art as tall as the screen or taller
 - New `@PLAY:notes@` @-code plays a tune (e.g. `@PLAY:MBT140O2L8CDEFG4@`)
   as ANSI music on CTerm-based terminals (e.g. SyncTERM), or sounds a bell
   on others. The birthday greeting at logon now plays "Happy Birthday" with
@@ -493,6 +496,10 @@
   `COLORTERM=truecolor` in a native Unix door's environment)
 - Fix: the `[Hit a key]` pause prompt couldn't be clicked when other mouse
   hot-spots were on the screen (e.g. a node message received at a menu)
+- Fix: telegrams and node messages waiting when a user typed N or Q at a
+  pause were discarded without being displayed
+- Fix: PETSCII (`.seq`) files displayed line by line (e.g. by `;LIST`) lost
+  line breaks, running lines together or overwriting text
 - Fix: prompts couldn't always be clicked after a door, file transfer or
   Telnet gateway session: the terminal is now asked for its cursor position
 - UTF-8 terminal detection now probes with U+2060 (Word Joiner)
@@ -746,7 +753,8 @@
 - Fix: on Windows, keys typed while a program with redirected I/O was being
   sent an Enter key could be lost
 - New optional `SSH_FULL_LOGIN` and `RLOGIN_FULL_LOGIN` flags in the
-  `[BBS]` Options in `sbbs.ini` show the answer screen and run the login
+  `[BBS]` Options in `sbbs.ini` (SCFG: **SSH Support → Full Login** and
+  **RLogin Support → Full Login**) show the answer screen and run the login
   module for authenticated terminal callers. SSH also displays the initial
   connection banner and status messages once the terminal channel opens.
   The stock login modules (`login.js` and `matrix.js`) display the
@@ -885,6 +893,7 @@
 - Fix: log-off now clears the shared Guest account's e-mail address and
   location (as it already did the name), so a Guest's answers are no longer
   shown for later Guests who skip or aren't asked those questions
+- Guest logons no longer get the birthday greeting or run birthday events
 - Fix: a new user (or a user whose password expired) who chose to enter a
   different password couldn't change their mind; an empty answer now keeps
   the generated password, and an empty answer at the password verification
@@ -907,6 +916,9 @@
 - A password is no longer "too easy to guess" for containing a 1- or
   2-character alias, handle, name, ZIP code, BBS name, sysop name or QWK ID
   (e.g. any password with an A in it, for a user whose alias is "A")
+- Fix: a caller disconnected for sending nothing for too long (e.g.
+  `MaxLoginInactivity`) is now shown the "inactive too long" message first;
+  it was lost in the disconnection
 - Fix: a user who disconnected right after changing an expired password
   (e.g. at the pause after "Password changed") kept the old password, but
   with its change date updated, so they weren't asked to change it again
@@ -1640,13 +1652,25 @@
   - `PRODESC` (= `PROTNAME` / `PROTOCOL`)
   - `CONFNAME` (= `CONF`)
   - `CURMSGNUM` (= `MSG_NUM`)
+  - `WAIT` (= `ENTER`)
 - New Wildcat! @-code aliases (issue #941):
   - `ACCBAL` (= `CREDITS`)
   - `USERID` (= `USERNUM`)
   - `CALLID` (= `CID`)
   - `CONNECT` (= `CONN`)
   - `ID` (= `QWKID`)
-  - `ENTER` (approximate alias of `PAUSE`)
+  - `ENTER` (like `PAUSE`, but the displayed file can't be aborted there)
+- `@MORE@` now displays the screen-full pause's prompt (`MorePrompt`), as in
+  PCBoard, rather than `[Hit a key]`
+- Typing N or Q at a `@PAUSE@` or `@MORE@` now aborts the displayed file
+  wherever the code is in it, unless the file can't be aborted (it was
+  ignored on the file's first line, or on any line of a file displayed line
+  by line)
+- Typing N or Q at the pause before a clear-screen (`@CLS@`, `@CLEAR@`,
+  Ctrl-A L, a form feed, or a PETSCII clear code on a non-PETSCII terminal)
+  stops the displayed file, unless nothing visible of it was displayed yet
+  (e.g. a menu file that starts with a clear-screen), in which case it is
+  displayed
 - New conditional display @-codes: `@IF:ars@` / `@ELSEIF:ars@` /
   `@ELSE@` / `@ENDIF@`, with `@IFSEC=ars@` as the Wildcat!-compatible
   alias of `@IF:ars@` (issues #941, #1491)
@@ -1728,8 +1752,9 @@
   hint is shown (e.g. `@HINTHERE|L40@` for a 40-column field in a box)
 - New layout @-codes for display files: `@WIDTH:n@` (most columns of text),
   `@MARGIN:left[,right]@`, `@ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@` and
-  `@BLOCK:CENTER@` (center the text as a block); put them before
-  `@WORDWRAP@` to wrap to the narrower column (issue #1506)
+  `@BLOCK:CENTER@` or `@BLOCK:RIGHT@` (center or right-align the text, or a
+  box, as a block); put them before `@WORDWRAP@` to wrap to the narrower
+  column (issue #1506)
 - New `@BOX[:style[:padding[:inside]]]@` ... `@BOX:OFF@` draws a border
   around display-file text, sized to the text and the terminal (or always as
   wide as the terminal: `@BOX:FULL@`, `@BOX:FULL:DOUBLE@`, etc.); styles
@@ -2045,9 +2070,16 @@
   keys, text, hints and access requirements, the colors and the box are set in
   `modopts.ini` `[matrix]`, as are items of your own; a display file
   (`text/menu/matrix.*`; `matrixexample.msg` is a start) can replace the whole
-  menu. The login ID and password are entered in a box too (`form = false` for
-  the usual prompts). To use it, set SCFG->System->Loadable Modules->Login to
-  `matrix`
+  menu, and a picture (`background`: a `.sixel` image where supported, or a
+  `.bin`, `.ans` or `.msg` file) can be displayed behind it and the login
+  box. They can be placed in any corner (`align`, `row`, `margin`), within the
+  first 80 columns of a wider screen (`cols80`), with their hints on a row of
+  your choice (`hint_row`) and the terminal's colors adjusted to match the
+  picture (`palette`), and can fade in and out (`fade_in`, `fade_out`), with
+  background music or sounds (`music`) on terminals that can play them. The
+  login ID and password are entered in a box too (`form = false` for the
+  usual prompts), with a "Fast logon" checkbox when `fast_logon` is enabled in
+  `[logon]`. To use it, set SCFG->System->Loadable Modules->Login to `matrix`
 - The Baja FTP client (`ftp.src`/`ftp.bin`) has been ported to JavaScript
   as `ftpclient.js` (the new name avoids shadowing the `load/ftp.js`
   library for scripts that `require('ftp.js')`); sysops with an external
@@ -2488,6 +2520,8 @@
   `console.show_hint()`, a `hint` property of `console.bars` items, and a
   hint argument to `MenuBar.item()` (placed by `MenuBar.hint_align` and
   `hint_attr`), for lightbar hints
+- New `console.box_styles`: the names of the `@BOX@` styles that `RANDOM`
+  chooses from
 - New `console.mouse_detected`: the terminal's reply at logon about mouse
   reporting support (`1` yes, `0` no, `-1` no reply)
 - New `console.login_mouse`: set to `false` to not use the mouse until the
@@ -2516,6 +2550,9 @@
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines
+- `console.getstr()` sets the new `CON_TAB` flag in `console.status` when Tab
+  ended the input, rather than Enter, and with both `K_LEFTEXIT` and `K_TAB`,
+  returns when Esc is hit, setting the new `CON_ESC` flag
 - `bbs.login()` no longer prompts for a password supplied to it when the user
   name is unknown
 - New `K_LIGHTBAR` mode for `console.getkey()` and `console.inkey()`:

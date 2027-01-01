@@ -34,8 +34,23 @@
 #endif
 
 
+// The PETSCII control codes (e.g. colors) in 'str' that widest_line() and bstrlen() count as a column each
+static size_t petscii_controls(const char* str, int mode)
+{
+	size_t count = 0;
+
+	if (mode & P_PETSCII) {
+		for (; *str != '\0'; ++str) {
+			if ((*str & 0x7f) < ' ' && strchr("\r\n\b\x01\x1b", *str) == NULL)
+				++count;
+		}
+	}
+	return count;
+}
+
 /****************************************************************************/
 /* like fgets(), excepts discards all carriage-returns						*/
+/* (but in PETSCII, a CR ends a line, with or without a LF after it)		*/
 /* and if cols is non-zero, stops reading when displayed width >= cols		*/
 /****************************************************************************/
 char* sbbs_t::fgetline(char* s, size_t size, int cols, FILE* stream, int mode)
@@ -50,14 +65,31 @@ char* sbbs_t::fgetline(char* s, size_t size, int cols, FILE* stream, int mode)
 		int ch = fgetc(stream);
 		if (ch == EOF)
 			break;
-		if (ch == '\r')
-			continue;
+		if (ch == '\r') {
+			if (!(mode & P_PETSCII))
+				continue;
+			ch = fgetc(stream);
+			if (ch != '\n' && fseek(stream, ch == EOF ? 0 : -1, SEEK_CUR) != 0) // also clears EOF
+				return NULL;
+			ch = '\n';
+		}
 		s[len++] = ch;
 		if (ch == '\n')
 			break;
 		// An @-code is as wide as what it prints (a layout code: nothing)
 		if (cols && len >= (size_t)cols
-		    && ((mode & P_NOATCODES) ? term->bstrlen(s, mode) : widest_line(s, mode)) >= (size_t)cols) {
+		    && ((mode & P_NOATCODES) ? term->bstrlen(s, mode) : widest_line(s, mode)) >= cols + petscii_controls(s, mode)) {
+			if (mode & P_PETSCII) {
+				// A CR after a full line leaves a blank row on a PETSCII terminal: a line of its own.
+				// On others, it just ends this line.
+				if (term->charset() != CHARSET_PETSCII && (ch = fgetc(stream)) != EOF) {
+					if (fseek(stream, -1, SEEK_CUR) != 0)
+						return NULL;
+					if (ch == '\r')
+						continue;
+				}
+				break;
+			}
 			ch = fgetc(stream);
 			if (ch == '\r')
 				ch = fgetc(stream);
@@ -158,7 +190,8 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 	}
 
 	lprintf(LOG_DEBUG, "Printing file: %s", fpath);
-	if (!(mode & P_NOCRLF) && term->row > 0 && !rip) {
+	if (!(mode & P_NOCRLF) && term->row > 0 && !rip
+	    && !((mode & P_NOSCROLL) && term->row + 1 >= term->rows)) {
 		bputs(text[DisplayFileHdr]);
 	}
 
@@ -186,6 +219,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		uint             tmpatr = curatr;
 		uint             orgcon = console;
 		putmsg_layout    org_layout = layout;   // each line is a putmsgfrag(): keep the file's layout between them
+		text_displayed_scope displayed_scope(text_displayed, text_included);
 
 		attr_sp = 0;    /* clear any saved attributes */
 		off_t*           offset = nullptr;
@@ -199,14 +233,14 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		if ((sys_status & SS_USERON) && !(useron.misc & (NOPAUSESPIN)))
 			kmode |= K_SPIN;
 
-		if (!pause_enabled())
+		if (!pause_enabled() || (mode & P_NOSCROLL))
 			mode &= ~P_SEEK;
 
 		if (mode & P_SEEK)
 			mode |= P_NOPAUSE;
 		if (!(mode & P_SAVEATR))
 			attr(LIGHTGRAY);
-		if (mode & P_NOPAUSE)
+		if (mode & (P_NOPAUSE | P_NOSCROLL))
 			sys_status |= SS_PAUSEOFF;
 		if (mode & P_EARLYPAUSE)
 			sys_status |= SS_EARLYPAUSE;
@@ -284,12 +318,17 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 			bool partial = false;   // a piece of a line longer than the buffer
 			if (!at_eof) {
 				size_t len = strlen(buf);
+				bool   petscii_eol = (mode & P_PETSCII) && len > 0 && buf[len - 1] == '\n';
 				if (len == (size_t)length && buf[len - 1] != '\n') {
 					partial = true;
 					if (buf[len - 1] == CTRL_A && fseeko(stream, -1, SEEK_CUR) == 0)
 						buf[len - 1] = '\0';   // keep a Ctrl-A code whole
 				}
 				truncnl(buf);
+				bool wrapping = wordwrap;
+				wrap_toggle(wrapping, buf);
+				if (wordwrap || wrapping) // word-wrapping adds its own line ends
+					petscii_eol = false;
 				if ((mode & P_SEEK) && line == lines && !add_line(line, o, { wordwrap, layout }))
 					break;
 				if ((mode & P_UTF8) && (term->charset() != CHARSET_UTF8))
@@ -331,15 +370,22 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 					mode |= P_WORDWRAP;
 					result = putmsgfrag(wrap.data(), mode, org_cols, obj);
 					mode &= ~P_WORDWRAP;
-				} else
+				} else {
+					if (petscii_eol) // wherever the line left the cursor
+						strcat(buf, "\r");
 					result = putmsgfrag(buf, mode, org_cols, obj);
+				}
 				if (!deferred) {
 					wrap_toggle(wordwrap, buf);
 					if (result != '\0') // early-EOF?
 						break;
 					if (partial)
 						continue;
-					if (term->bstrlen(buf, mode) < 1 || term->column > 0)
+					if (!petscii_eol && (mode & P_NOSCROLL) && term->row + 1 >= term->rows) {
+						noscroll_stopped = true;
+						break;
+					}
+					if (!petscii_eol && (term->bstrlen(buf, mode) < 1 || term->column > 0))
 						term->newline();
 					lncntr += screen_lines;
 				}

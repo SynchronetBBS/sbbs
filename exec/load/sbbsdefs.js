@@ -151,6 +151,8 @@ var CON_PASSWORD_PEEK	=(1<<23);	// With CON_PASSWORD, getstr() shows the last ch
 var CON_MOUSE_CLK_PASSTHRU	=(1<<24); // Pass-through unhandled mouse button-click reports
 var CON_MOUSE_REL_PASSTHRU	=(1<<25); // Pass-through unhandled mouse button-release reports
 var CON_MOUSE_SCROLL		=(1<<26); // Enable mouse scroll-wheel to arrow key translations
+var CON_TAB				=(1<<27); // Tab hit - from getstr()
+var CON_ESC				=(1<<28); // Esc hit - from getstr(K_LEFTEXIT|K_TAB)
 var CON_CR_CLREOL			=(1<<31); // Sending '\r', clears to end-of-line first
 
 								// Terminal mouse reporting mode (console.mouse_mode)
@@ -229,6 +231,7 @@ var   P_CENTER      =(1<<22);   // Center the output based on widest line
 var   P_80COLS      =(1<<23);   // Format the output for 80-column display
 var   P_NOAPC       =(1<<24);   // Strip APC strings (e.g. SyncTERM commands) from untrusted text
 var   P_EARLYPAUSE  =(1<<25);   // Auto-pause before output on the last row (pre-v3.22)
+var   P_NOSCROLL    =(1<<26);   // Stop at the bottom right of the screen, don't pause or scroll
 var   P_WILDCAT     =(1<<27);   // Support Wildcat @xx@ color codes
 var   P_PCBOARD     =(1<<28);   // Support PCBoard @Xxx color codes
 var   P_WWIV        =(1<<29);   // Support WWIV (^C) color codes

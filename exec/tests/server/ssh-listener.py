@@ -249,7 +249,7 @@ def full_login(root, sbbs, port, command, baja=None):
         'if (bbs.pending_login !== pending) throw new Error("Not the same object");\n'
         'load(system.exec_dir + "login.js");')
 
-    def check_output(source, send, enabled, menu=None, password=b'Password: '):
+    def check_output(source, send, enabled, menu=None, entered=(b'Login: SSH Test', b'Password: ********')):
         output = bytearray()
         prompts = [(b'\x1b[6n', b'\x1b[24;80R')]
         if menu:
@@ -264,7 +264,7 @@ def full_login(root, sbbs, port, command, baja=None):
         text = re.sub(rb'\x1b\[[0-9;]*m', b'', output)
         assert text.count(b'Logged on as SSH Test') == 1, text[-300:]
         assert b'TESTPASS' not in text
-        for line in (b'Test answer screen', b'Login: SSH Test', password + b'********'):
+        for line in (b'Test answer screen', *entered):
             assert text.count(line) == int(enabled), text[-300:]
         assert text.count(b'Copyright ') == 1, text
         return text
@@ -314,7 +314,8 @@ def full_login(root, sbbs, port, command, baja=None):
                 check_rlogin(b'xtrn=game', False)
                 # The login matrix: its last item (without its command key), then Existing User Account
                 wrapper.write_text('load(system.exec_dir + "matrix.js");')
-                check_rlogin(b'ansi', True, menu=b'isconnect')
+                # (whose login form is drawn first, then filled in)
+                check_rlogin(b'ansi', True, menu=b'isconnect', entered=(b'HSSH Test', b'H********'))
                 wrapper.unlink()
                 if baja:
                     source = root / 'mods/login.src'
@@ -323,7 +324,7 @@ def full_login(root, sbbs, port, command, baja=None):
                                       'login "PW: "\nif_true\n\tlogon\n\tend_if\n')
                     subprocess.run([baja, '-i' + str(ROOT / 'exec'), '-o' + str(root / 'mods'), source],
                                    check=True, cwd=root)
-                    check_rlogin(b'ansi', True, password=b'PW: ')
+                    check_rlogin(b'ansi', True, entered=(b'Login: SSH Test', b'PW: ********'))
                     (root / 'mods/login.bin').unlink()
 
 

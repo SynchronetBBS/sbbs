@@ -27,7 +27,7 @@ var acting = [
 	"RAINBOW:OFF", "PETGRFX", "SOUND:nosuchfile", "MUSIC:nosuchfile",
 	"CACHE_AUDIO:nosuchfile", "MUSICVOL:0", "MUSICOFF", "MUSICOFF:1", "SOUNDOFF", "PLAY:MBC",
 	"CLS", "CLEAR", "CLEAR_NOPAUSE", "GETDIM", "GETKEY", "CONTINUE", "WAIT:20",
-	"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
+	"PAUSE", "MORE", "ENTER", "WAIT", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
 	"FILL:-", "POS:70", "DELAY:20", "BPS:0", "NODE1", "WHO", "SETSTR:measured",
 	"EXEC:nosuchmodule", "MOD:nosuchmodule", "EXEC_XTRN:NOSUCHXTRN",
 	"MENU:nosuchmenu", "CONDMENU:nosuchmenu", "TYPE:nosuchfile", "INCLUDE:nosuchfile",

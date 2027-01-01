@@ -148,7 +148,8 @@ void sbbs_t::nodesync(bool clearline)
 		else
 			console &= ~CON_NO_INACT;
 
-		if (!(sys_status & SS_MOFF)) {
+		// After an abort (e.g. N at a pause) nothing is displayed, so leave the messages for the next sync
+		if (!(sys_status & (SS_MOFF | SS_ABORT))) {
 			if (thisnode.misc & NODE_MSGW)
 				getsmsg(useron.number, clearline);  /* getsmsg clears MSGW flag */
 			if (thisnode.misc & NODE_NMSG)

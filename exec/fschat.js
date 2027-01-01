@@ -20,7 +20,11 @@
 	var chat_options = load("modopts.js","jsonchat");
 
 	load("json-client.js");
-	var chat_client = new JSONClient(chat_options.host,chat_options.port);
+	try {
+		var chat_client = new JSONClient(chat_options.host,chat_options.port);
+	} catch(e) {
+		js.report_error(e, true);
+	}
 	load("json-chat.js");
 	var chat = new JSONChat(user.number,chat_client);
 
