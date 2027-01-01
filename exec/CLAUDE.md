@@ -47,6 +47,19 @@ Example: `"\x01H\x01Y"` = bright yellow, `"\x01N"` = reset to normal.
   a library in `load/` does the conversion, a thin script in `exec/` handles file I/O
 - See `docs/jsobjs.html` for the full Synchronet JS object/function reference
 
+## Tests (`exec/tests/`)
+
+- CI runs every test under **jsdoor** as well as jsexec. jsdoor has no `bbs`,
+  `console` or `MsgBase`; a test that needs them goes in a directory with a
+  `skipif` file
+- Load the library under test by path, never by bare name:
+  `load({}, js.exec_dir + "../../load/foo.js")`
+- Before pushing, run `jsexec -n -i nosuchdir <full path to the test>`: it fails
+  on bare names, as jsdoor does without `-i`. It doesn't show what else differs
+  in jsdoor, which is built only on Unix
+- Load the `javascript` skill before writing a test; see "Writing tests in
+  exec/tests/" there
+
 ## Command Shells
 
 Two kinds of stock command shells live here. A feature touching one shell
