@@ -2983,6 +2983,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > FTP Server > FTPS (TLS) Support"
 	},
 	{
+		"Full Login",
+		"RLogin Support...",
+		"Servers > Terminal Server > RLogin Support... > Full Login"
+	},
+	{
+		"Full Login",
+		"SSH Support...",
+		"Servers > Terminal Server > SSH Support... > Full Login"
+	},
+	{
 		"Gate Between Net Types",
 		"Network Options",
 		"Message Areas > Sub-boards > Sub-board > Network Options > Gate Between Net Types"

@@ -749,7 +749,8 @@
 - Fix: on Windows, keys typed while a program with redirected I/O was being
   sent an Enter key could be lost
 - New optional `SSH_FULL_LOGIN` and `RLOGIN_FULL_LOGIN` flags in the
-  `[BBS]` Options in `sbbs.ini` show the answer screen and run the login
+  `[BBS]` Options in `sbbs.ini` (SCFG: **SSH Support → Full Login** and
+  **RLogin Support → Full Login**) show the answer screen and run the login
   module for authenticated terminal callers. SSH also displays the initial
   connection banner and status messages once the terminal channel opens.
   The stock login modules (`login.js` and `matrix.js`) display the
