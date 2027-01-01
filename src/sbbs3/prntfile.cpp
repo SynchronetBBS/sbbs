@@ -158,7 +158,8 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 	}
 
 	lprintf(LOG_DEBUG, "Printing file: %s", fpath);
-	if (!(mode & P_NOCRLF) && term->row > 0 && !rip) {
+	if (!(mode & P_NOCRLF) && term->row > 0 && !rip
+	    && !((mode & P_NOSCROLL) && term->row + 1 >= term->rows)) {
 		bputs(text[DisplayFileHdr]);
 	}
 
@@ -199,14 +200,14 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		if ((sys_status & SS_USERON) && !(useron.misc & (NOPAUSESPIN)))
 			kmode |= K_SPIN;
 
-		if (!pause_enabled())
+		if (!pause_enabled() || (mode & P_NOSCROLL))
 			mode &= ~P_SEEK;
 
 		if (mode & P_SEEK)
 			mode |= P_NOPAUSE;
 		if (!(mode & P_SAVEATR))
 			attr(LIGHTGRAY);
-		if (mode & P_NOPAUSE)
+		if (mode & (P_NOPAUSE | P_NOSCROLL))
 			sys_status |= SS_PAUSEOFF;
 		if (mode & P_EARLYPAUSE)
 			sys_status |= SS_EARLYPAUSE;
@@ -339,6 +340,10 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 						break;
 					if (partial)
 						continue;
+					if ((mode & P_NOSCROLL) && term->row + 1 >= term->rows) {
+						noscroll_stopped = true;
+						break;
+					}
 					if (term->bstrlen(buf, mode) < 1 || term->column > 0)
 						term->newline();
 					lncntr += screen_lines;

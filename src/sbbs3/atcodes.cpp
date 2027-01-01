@@ -43,12 +43,12 @@ extern WSADATA WSAData;
 /****************************************************************************/
 /* Returns 0 if invalid @ code. Returns length of @ code if valid.          */
 /****************************************************************************/
-int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
+int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj, int mode)
 {
 	char          str[128], str2[512], *tp, *sp, *p;
 	int           len;
 	atcode_format fmt;
-	int           pmode = 0;
+	int           pmode = mode & P_NOSCROLL;  // for the files that a code displays
 	const char *  cp;
 
 	if (*instr != '@')
@@ -2266,23 +2266,24 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return nulstr;
 	}
 
+	const int noscroll = (pmode == nullptr) ? 0 : (*pmode & P_NOSCROLL);
 	if (!strncmp(sp, "MENU:", 5)) {
-		menu(sp + 5);
+		menu(sp + 5, noscroll);
 		return nulstr;
 	}
 
 	if (!strncmp(sp, "CONDMENU:", 9)) {
-		menu(sp + 9, P_NOERROR);
+		menu(sp + 9, P_NOERROR | noscroll);
 		return nulstr;
 	}
 
 	if (!strncmp(sp, "TYPE:", 5)) {
-		printfile(cmdstr(sp + 5, nulstr, nulstr, str, maxlen, EX_UNSPECIFIED), P_MODS);
+		printfile(cmdstr(sp + 5, nulstr, nulstr, str, maxlen, EX_UNSPECIFIED), P_MODS | noscroll);
 		return nulstr;
 	}
 
 	if (!strncmp(sp, "INCLUDE:", 8)) {
-		printfile(cmdstr(sp + 8, nulstr, nulstr, str, maxlen, EX_UNSPECIFIED), P_OPENCLOSE | P_NOCRLF | P_SAVEATR | P_MODS);
+		printfile(cmdstr(sp + 8, nulstr, nulstr, str, maxlen, EX_UNSPECIFIED), P_OPENCLOSE | P_NOCRLF | P_SAVEATR | P_MODS | noscroll);
 		return nulstr;
 	}
 

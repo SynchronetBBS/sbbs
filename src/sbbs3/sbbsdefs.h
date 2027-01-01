@@ -766,6 +766,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define P_80COLS    (1 << 23)     // Format output for 80-column display
 #define P_NOAPC     (1 << 24)     // Strip APC strings (e.g. SyncTERM commands) from untrusted text
 #define P_EARLYPAUSE (1 << 25)    // Auto-pause before output on the last row (pre-v3.22)
+#define P_NOSCROLL  (1 << 26)     // Stop at the bottom right of the screen, don't pause or scroll
 
 #define P_XATTR_SHIFT 20
 #define P_WILDCAT   (SM_WILDCAT  << P_XATTR_SHIFT)

@@ -89,7 +89,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 	tmpatr = curatr;  /* was lclatr(-1) */
 	if (req == nullptr && !(mode & P_SAVEATR))  // a box's border is in the current attribute
 		attr(LIGHTGRAY);
-	if (mode & P_NOPAUSE)
+	if (mode & (P_NOPAUSE | P_NOSCROLL))
 		sys_status |= SS_PAUSEOFF;
 	if (mode & P_EARLYPAUSE)
 		sys_status |= SS_EARLYPAUSE;
@@ -113,7 +113,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 		layout.align = (putmsg_layout::alignment)req->text_align;
 	}
 	char ret = putmsgfrag(buf, mode, org_cols, obj);
-	box_close_shown();  // a box without its @BOX:OFF@ ends with the text, even in a hidden block
+	box_close_shown(mode);  // a box without its @BOX:OFF@ ends with the text, even in a hidden block
 	putmsg_depth--;
 	layout = org_layout;
 	box = std::move(org_box);
@@ -209,7 +209,7 @@ static size_t parse_box_label_code(const char* p, sbbs_t::putmsg_box_label* labe
 }
 
 // The length of the layout code (#1506) at 'p', or 0 if there isn't one there:
-// @WIDTH:n@, @MARGIN:l[,r]@, @ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@ or @BLOCK:LEFT|CENTER@.
+// @WIDTH:n@, @MARGIN:l[,r]@, @ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@ or @BLOCK:LEFT|CENTER|RIGHT@.
 // Applies it to 'layout', when not NULL.
 static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 {
@@ -253,6 +253,7 @@ static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 		{ "@ALIGN:JUSTIFY@", false, sbbs_t::putmsg_layout::JUSTIFY },
 		{ "@BLOCK:LEFT@",    true,  sbbs_t::putmsg_layout::LEFT },
 		{ "@BLOCK:CENTER@",  true,  sbbs_t::putmsg_layout::CENTER },
+		{ "@BLOCK:RIGHT@",   true,  sbbs_t::putmsg_layout::RIGHT },
 	};
 	for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
 		size_t len = strlen(words[i].code);
@@ -262,6 +263,7 @@ static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 			if (words[i].block) {
 				if (layout->frame_cols == 0) {  // ignored in a box
 					layout->block_center = (words[i].align == sbbs_t::putmsg_layout::CENTER);
+					layout->block_right = (words[i].align == sbbs_t::putmsg_layout::RIGHT);
 					layout->block_width = 0;    // a new block: measured from here
 					layout->block_set = true;
 				}
@@ -935,7 +937,7 @@ size_t sbbs_t::widest_line(const char* str, int mode)
 // or its box border is drawn
 static bool silent_line_start_code(const char* p)
 {
-	static const char* codes[] = { "@WORDWRAP@", "@WRAPOFF@", "@WRAP@", "@80COLS@", "@TRUNCATE@", "@TRUNCOFF@"
+	static const char* codes[] = { "@WORDWRAP@", "@WRAPOFF@", "@WRAP@", "@80COLS@", "@TRUNCATE@", "@TRUNCOFF@", "@NOSCROLL@"
 		                           , "@IF:", "@IF=", "@IFSET:", "@IFSEC=", "@IFSEC:", "@ELSEIF:", "@ELSEIF=", "@ELSE@", "@ENDIF@" };
 	if (parse_layout_code(p, NULL) > 0 || parse_box_code(p, NULL, NULL, NULL) > 0)
 		return true;
@@ -1352,9 +1354,11 @@ void sbbs_t::box_line_end(void)
 
 // Ends the box: its bottom border, on a line of its own
 // Close the box, drawing its bottom border even where the text is hidden (@IF@ ... without @ENDIF@)
-void sbbs_t::box_close_shown(void)
+void sbbs_t::box_close_shown(int mode)
 {
 	if (!box.active) {
+		if ((mode & P_NOSCROLL) && term->row + 1 >= term->rows)
+			box.foot.text.clear();
 		if (!box.foot.text.empty()) {   // there was no room for the box
 			putmsg_box_label foot = std::move(box.foot);
 			box.foot.text.clear();
@@ -1364,19 +1368,25 @@ void sbbs_t::box_close_shown(void)
 	}
 	int echo_off = console & CON_ECHO_OFF;
 	console &= ~CON_ECHO_OFF;
-	box_close();
+	box_close(mode);
 	console |= echo_off;
 }
 
-void sbbs_t::box_close(void)
+void sbbs_t::box_close(int mode)
 {
 	if (!box.active)
 		return;
 	uint atr = curatr;  // the attribute set before the code that closed the box, kept for what follows
-	if (box.line_open) {
+	if (box.line_open)
 		box_line_end();
-		term->newline(1, /* no_bg_attr: */ true);
-	} else if (term->column != 0)
+	if ((mode & P_NOSCROLL) && term->row + 1 >= term->rows && term->column != 0) {
+		noscroll_stopped = true;    // no room for the bottom border
+		layout = box.outer;
+		box = {};
+		attr(atr);
+		return;
+	}
+	if (term->column != 0)
 		term->newline(1, /* no_bg_attr: */ true);
 	const box_style& bs = box_styles[box.style];
 	box.active = false;
@@ -1385,9 +1395,37 @@ void sbbs_t::box_close(void)
 	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_mid, bs.rule_pattern, bs.bottom_right, box.width, box.attr
 	         , box.foot, box.foot_mode);
 	box.foot.text.clear();
-	term->newline(1, /* no_bg_attr: */ true);
+	if ((mode & P_NOSCROLL) && term->row + 1 >= term->rows)
+		noscroll_stopped = true;
+	else
+		term->newline(1, /* no_bg_attr: */ true);
 	layout = box.outer;
 	attr(atr);
+}
+
+// Whether displaying what's at 'p' would scroll the screen, or print in the bottom
+// right corner, which scrolls some terminals (P_NOSCROLL)
+bool sbbs_t::would_scroll(const char* p, int mode, unsigned org_cols)
+{
+	if (term->row + 1 < term->rows || (console & CON_ECHO_OFF) || ansiParser.current_state() != ansiState_none)
+		return false;
+	switch (*p) {
+		case '\n':
+			return true;
+		case '\r':
+			return p[1] == '\n' || (mode & P_PETSCII);
+		case TAB:
+			return term->column + term->tabstop >= term->cols;
+		case CTRL_A:
+			return p[1] == ']' || (strchr("/?", p[1]) != NULL && p[1] != '\0' && term->column > 0);
+	}
+	if (!(mode & P_NOATCODES) && strncmp(p, "@CRLF@", 6) == 0)
+		return true;
+	if ((uchar)*p < ' ')
+		return false;
+	if ((mode & P_WRAP) && org_cols > 0 && term->column >= org_cols)
+		return true;
+	return term->column + 1 >= term->cols;
 }
 
 // Print a message fragment, doesn't save/restore any console states (e.g. attributes, auto-pause)
@@ -1451,8 +1489,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			*box_code = '@';
 		if (wrapped != NULL) {
 			mode &= ~P_WORDWRAP;
-			putmsgfrag(wrapped, mode);
+			char stopped = putmsgfrag(wrapped, mode);
 			free(wrapped);
+			if (stopped && (mode & P_NOSCROLL))
+				return stopped;
 			if (box_code != NULL) {     // continue at the box code, still wrapping
 				l = (uint)(box_code - str);
 				mode |= P_WORDWRAP;
@@ -1479,6 +1519,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				l++;
 			clear_eol = UINT_MAX;
 			continue;
+		}
+		if ((mode & P_NOSCROLL) && would_scroll(str + l, mode, org_cols)) {
+			if (box.active) {   // no room for its bottom border
+				box_line_end();
+				box = {};
+			}
+			noscroll_stopped = true;
+			break;
 		}
 		switch (str[l]) {
 			case '\r':
@@ -1526,7 +1574,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					uint        line_width = (uint)widest_line(line.c_str(), mode);
 					uint        start = left;
 					uint        column_width = width;
-					if (layout.frame_cols == 0 && (layout.block_center || (mode & P_CENTER))) {
+					if (layout.frame_cols == 0 && (layout.block_center || layout.block_right || (mode & P_CENTER))) {
 						if (!block_measured) {
 							// This call prints the block up to the next @BLOCK: code, or the
 							// @WORDWRAP@ that hands the rest to another call (which measures
@@ -1543,7 +1591,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							block_measured = true;
 						}
 						column_width = (uint)MIN(layout.block_width, width);
-						start = left + (area - column_width) / 2;
+						if (layout.block_right)
+							start = left + MIN(area, cols - 1 - left) - column_width;
+						else
+							start = left + (area - column_width) / 2;
 					}
 					start += layout.frame_left;
 					uint pad = 0;
@@ -1947,6 +1998,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					char   inside[BOX_INSIDE_MAX + 1];
 					size_t box_len = parse_box_code(str + l, &style, &padding, &off, chars, sizeof chars, inside, sizeof inside, &full);
 					if (box_len > 0) {
+						const uint at = l;
 						l += box_len;
 						// @WORDWRAP@ between the code and its line break: wrap the box's text
 						if (strncmp(str + l, "@WORDWRAP@", 10) == 0 && (str[l + 10] == '\r' || str[l + 10] == '\n')) {
@@ -1957,7 +2009,15 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							l++;
 						if (str[l] == '\n')
 							l++;
-						box_close_shown();  // measured as ending here, hidden or not
+						noscroll_stopped = false;
+						box_close_shown(mode);  // measured as ending here, hidden or not
+						if ((mode & P_NOSCROLL) && !(console & CON_ECHO_OFF)) {
+							// another box needs a line below its top border
+							if (!off && term->row + (term->column > 0 ? 1 : 0) + 1 >= term->rows)
+								noscroll_stopped = true;
+							if (noscroll_stopped)
+								return str[at];
+						}
 						putmsg_box_labels labels;
 						putmsg_box_label  label(putmsg_layout::LEFT);
 						bool              foot;
@@ -2224,6 +2284,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					truncsp(tmp);
 					int cmode = mode;
 					const char* cstr = expand_atcodes(tmp, tmp2, sizeof tmp2, /* msg: */ NULL, &cmode);
+					const bool last = (mode & P_NOSCROLL) && term->row + 1 >= term->rows && !(console & CON_ECHO_OFF);
 					if (box.active && !(console & CON_ECHO_OFF)) {  // centered in the box
 						box_line_start();
 						size_t width = term->bstrlen(cstr, cmode & P_UTF8);
@@ -2231,9 +2292,23 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							term->cursor_right(layout.frame_left + (layout.frame_cols - (uint)width) / 2 - term->column);
 						bputs(cstr, cmode);
 						box_line_end();
-						term->newline(1, /* no_bg_attr: */ true);
-					} else
+						if (!last)
+							term->newline(1, /* no_bg_attr: */ true);
+					} else if (!last)
 						term->center(cstr, cmode);
+					else {
+						size_t width = term->bstrlen(cstr, cmode & P_UTF8);
+						if (width < cols) {
+							term->carriage_return();
+							term->cursor_right((cols - (uint)width) / 2);
+							bputs(cstr, cmode);
+						}
+					}
+					if (last) {
+						box = {};
+						noscroll_stopped = true;
+						return '@';
+					}
 					if (str[l] == '\r')
 						l++;
 					if (str[l] == '\n')
@@ -2275,6 +2350,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if (strncmp(str + l, "@TRUNCOFF@", 10) == 0) {
 					l += 10;
 					mode &= ~P_TRUNCATE;
+					continue;
+				}
+				if (strncmp(str + l, "@NOSCROLL@", 10) == 0) {
+					l += 10;
+					if (!(console & CON_ECHO_OFF)) {
+						mode |= P_NOSCROLL;
+						sys_status |= SS_PAUSEOFF;
+					}
 					continue;
 				}
 				if (strncmp(str + l, "@QON@", 5) == 0) {    // Allow the file display to be aborted (PCBoard)
@@ -2334,7 +2417,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					}
 				}
 				bool was_tos = (term->row == 0);
-				i = show_atcode((char *)str + l, cols, obj);  /* returns 0 if not valid @ code */
+				noscroll_stopped = false;
+				i = show_atcode((char *)str + l, cols, obj, mode);  /* returns 0 if not valid @ code */
+				if ((mode & P_NOSCROLL) && noscroll_stopped)    // by a file it displayed
+					return '@';
 				l += i;                   /* i is length of code string */
 				if (term->row > 0 && !was_tos && (sys_status & SS_ABORT) && !lines_printed)  /* Aborted at (auto) pause prompt (e.g. due to CLS)? */
 					clearabort();                /* Clear the abort flag (keep displaying the msg/file) */

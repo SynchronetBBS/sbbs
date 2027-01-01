@@ -51,6 +51,9 @@
   and are sent nothing at all, nor is a user who has turned ANSI off.
   Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
+- New `@NOSCROLL@` @-code (and `P_NOSCROLL` mode for scripts) stops displaying
+  a file at the bottom right corner of the screen, without a pause or
+  scrolling, e.g. for art as tall as the screen or taller
 - New `@PLAY:notes@` @-code plays a tune (e.g. `@PLAY:MBT140O2L8CDEFG4@`)
   as ANSI music on CTerm-based terminals (e.g. SyncTERM), or sounds a bell
   on others. The birthday greeting at logon now plays "Happy Birthday" with
@@ -1729,8 +1732,9 @@
   hint is shown (e.g. `@HINTHERE|L40@` for a 40-column field in a box)
 - New layout @-codes for display files: `@WIDTH:n@` (most columns of text),
   `@MARGIN:left[,right]@`, `@ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@` and
-  `@BLOCK:CENTER@` (center the text as a block); put them before
-  `@WORDWRAP@` to wrap to the narrower column (issue #1506)
+  `@BLOCK:CENTER@` or `@BLOCK:RIGHT@` (center or right-align the text, or a
+  box, as a block); put them before `@WORDWRAP@` to wrap to the narrower
+  column (issue #1506)
 - New `@BOX[:style[:padding[:inside]]]@` ... `@BOX:OFF@` draws a border
   around display-file text, sized to the text and the terminal (or always as
   wide as the terminal: `@BOX:FULL@`, `@BOX:FULL:DOUBLE@`, etc.); styles
