@@ -120,6 +120,7 @@ var gRIPUI = {
 	doc: null,               // The RIPUIGrid for the message
 	status: null,            // The RIPUIGrid for the status bar
 	statusMsg: "",           // A message to display in the status bar
+	lateDraws: [],           // Controls that have to be drawn when there is no more input waiting (see ripUIDrawControl())
 	scrollbar: null,         // The RIPScrollbar for the message
 	docRows: RIPUI_DOC_ROWS, // The number of rows that aren't covered by the quote window
 	topLineIdx: 0,           // The index of the message line at the top
@@ -1653,6 +1654,8 @@ function ripUIGetEvent(pMode)
 {
 	while (true)
 	{
+		if (!ripUIInputWaiting())
+			ripUIDoLateDraws();
 		var key = console.getkey(typeof(pMode) === "number" ? pMode : RIPUI_KEY_MODE);
 		// If Synchronet displayed something while waiting (such as a warning about the time
 		// left), then it's on top of the graphics
@@ -1688,6 +1691,31 @@ function ripUIGetEvent(pMode)
 function ripUIInputWaiting()
 {
 	return (console.input_buffer_level > 0);
+}
+
+// Draws a control after the user changed it.  If there is more input waiting, then it's drawn
+// later, since it will probably change again.
+//
+// Parameters:
+//  pControl: An object with an update() function, which draws it
+function ripUIDrawControl(pControl)
+{
+	if (!ripUIInputWaiting())
+		pControl.update();
+	else if (gRIPUI.lateDraws.indexOf(pControl) < 0)
+		gRIPUI.lateDraws.push(pControl);
+}
+
+// Draws the controls that weren't drawn by ripUIDrawControl() yet
+function ripUIDoLateDraws()
+{
+	var controls = gRIPUI.lateDraws;
+	gRIPUI.lateDraws = [];
+	if (gRIPUI.active && !gRIPUI.needPaint)
+	{
+		for (var i = 0; i < controls.length; ++i)
+			controls[i].update();
+	}
 }
 
 ///////////////////////////////////////////////////////////////////////////////////
@@ -1765,6 +1793,7 @@ RIPUIWindow.prototype.paint = function(pPen)
 // Opens the window and draws it
 RIPUIWindow.prototype.open = function()
 {
+	ripUIDoLateDraws(); // For the window behind this one
 	ripUIEnsurePainted();
 	// If the user typed something quickly, it might not be on the screen yet
 	if (gRIPUI.skippedDraws > 0 && gRIPUI.windows.length === 0)
@@ -1786,6 +1815,7 @@ RIPUIWindow.prototype.close = function()
 		return;
 	this.isOpen = false;
 	gRIPUI.windows.splice(gRIPUI.windows.indexOf(this), 1);
+	gRIPUI.lateDraws = [];
 	if (!gRIPUI.active || gRIPUI.needPaint)
 		return;
 	ripUIUncover(this.x, this.y, this.x + this.w + 1, this.y + this.h + 1);
@@ -2015,10 +2045,8 @@ RIPUIList.prototype.update = function()
 RIPUIList.prototype.select = function(pIndex)
 {
 	this.sel = pIndex;
-	if (!ripUIInputWaiting())
-		this.update();
-	else
-		this.adjust();
+	this.adjust();
+	ripUIDrawControl(this);
 };
 
 // Handles an event if it's for the list
@@ -2316,12 +2344,15 @@ RIPUITextField.prototype.handle = function(pEvent)
 	this.isNew = false;
 	if (this.grid.rows > 1 && this.value !== oldValue)
 		this.wrap();
-	if (!ripUIInputWaiting())
-	{
-		this.draw(gRIPUI.pen);
-		gRIPUI.pen.flush();
-	}
+	ripUIDrawControl(this);
 	return true;
+};
+
+// Draws the changes of the field, and sends them to the user's terminal
+RIPUITextField.prototype.update = function()
+{
+	this.draw(gRIPUI.pen);
+	gRIPUI.pen.flush();
 };
 
 ///////////////////////////////////////////////////////////////////////////////////
@@ -2682,6 +2713,7 @@ function ripUIPaintAll()
 		        + RIPOnePaletteNumeric(RIPUI_SKY, RIPUI_PALETTE.sky));
 	}
 	gRIPUI.needPaint = false;
+	gRIPUI.lateDraws = [];
 	gRIPUI.toolbar = ripUIBuildToolbar();
 	gRIPUI.menus = ripUIBuildMenus();
 	pen.raw(RIPOnePaletteNumeric(RIPUI_AMBER, gRIPUI.colorPage ? RIPUI_PALETTE.origAmber : RIPUI_PALETTE.amber));
@@ -3557,6 +3589,13 @@ function promptForGraphicsChar_RIPStyle()
 	};
 	win.addButtons([{ id: "close", label: "Cancel" }, { id: "ok", label: "Insert" }], -1);
 	win.open();
+	// For ripUIDrawControl()
+	var control = {
+		update: function() {
+			draw(gRIPUI.pen);
+			gRIPUI.pen.flush();
+		}
+	};
 	var chosen = false;
 	while (!chosen)
 	{
@@ -3629,11 +3668,8 @@ function promptForGraphicsChar_RIPStyle()
 			if (newSel >= 128 && newSel <= 255)
 				sel = newSel;
 		}
-		if (!chosen && !ripUIInputWaiting())
-		{
-			draw(gRIPUI.pen);
-			gRIPUI.pen.flush();
-		}
+		if (!chosen)
+			ripUIDrawControl(control);
 	}
 	win.close();
 	if (!chosen)
@@ -3810,6 +3846,13 @@ function doQuoteSelection_RIPStyle(pCurpos, pRetObj, pQuoteKey, pInsertLine, pFi
 		list.top = pTopIdx;
 	win.onPaint = function(pPen) { list.paint(pPen); };
 	win.open();
+	// For ripUIDrawControl(): Sends the changes of the message & the list together
+	var control = {
+		update: function() {
+			syncRIPScreen(pCurpos, null, true);
+			list.update();
+		}
+	};
 	while (true)
 	{
 		var event = win.getEvent(false);
@@ -3821,12 +3864,7 @@ function doQuoteSelection_RIPStyle(pCurpos, pRetObj, pQuoteKey, pInsertLine, pFi
 			pInsertLine(list.sel);
 			list.sel = Math.min(list.sel + 1, gQuoteLines.length - 1);
 			list.adjust();
-			if (!ripUIInputWaiting())
-			{
-				// Send the changes of the message & the list together
-				syncRIPScreen(pCurpos, null, true);
-				list.update();
-			}
+			ripUIDrawControl(control);
 		}
 	}
 	syncRIPScreen(pCurpos, null, true); // In case drawing was skipped
@@ -4282,6 +4320,13 @@ function chooseMemeLook_RIPStyle(pText, pOptions, pWidth, pMaxWidth)
 	win.addButtons([{ id: "B", label: "Border" }, { id: "C", label: "Color" }, { id: "J", label: "Justify" },
 	                { id: "close", label: "Cancel" }, { id: "A", label: "Insert" }], -1);
 	win.open();
+	// For ripUIDrawControl()
+	var control = {
+		update: function() {
+			draw(gRIPUI.pen);
+			gRIPUI.pen.flush();
+		}
+	};
 	var accepted = false;
 	while (true)
 	{
@@ -4331,11 +4376,7 @@ function chooseMemeLook_RIPStyle(pText, pOptions, pWidth, pMaxWidth)
 			default:
 				continue;
 		}
-		if (!ripUIInputWaiting())
-		{
-			draw(gRIPUI.pen);
-			gRIPUI.pen.flush();
-		}
+		ripUIDrawControl(control);
 	}
 	if (accepted)
 		meme = memeLib.generate(width, colors[color], border, memeText, justify);
