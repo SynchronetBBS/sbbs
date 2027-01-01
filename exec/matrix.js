@@ -1403,6 +1403,9 @@ function main()
 		bbs.nodesync();
 		if(options.legacy_prompts)
 			console.print("NN: \x01[");
+		// Set by a No at the answer screen's [More] prompt: nothing would be
+		// displayed, and replies from the terminal would be taken as typed
+		console.aborted = false;
 		if(retry)	// back to the login form, not the menu
 			typed_name = "";
 		else {
