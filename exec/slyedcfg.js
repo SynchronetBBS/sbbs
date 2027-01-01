@@ -9,7 +9,7 @@ require("sbbsdefs.js", "P_NONE");
 require("uifcdefs.js", "UIFC_INMSG");
 
 
-if (!uifc.init("SlyEdit 2.06 Configurator"))
+if (!uifc.init("SlyEdit 2.07 Configurator"))
 {
 	print("Failed to initialize uifc");
 	exit(1);
@@ -20,6 +20,12 @@ js.on_exit("uifc.bail()");
 // SlyEdit base configuration filename, and help text wrap width
 var gSlyEdCfgFileName = "SlyEdit.cfg";
 var gHelpWrapWidth = uifc.screen_width - 10;
+
+// Names for the meme border styles & justifications, in the order they're defined in meme_lib.js
+var gMemeBorderNames = ["none", "single", "mixed1", "mixed2", "mixed3", "double", "ornate1", "ornate2", "ornate3"];
+var gMemeJustifyNames = ["center", "left", "right"];
+// The number of meme colors available in meme_chooser.js
+var gNumMemeColors = 7;
 
 // Read the SlyEdit configuration file
 var gCfgInfo = readSlyEditCfgFile();
@@ -144,7 +150,6 @@ function doBehaviorMenu()
 	// Configuration object properties (true/false properties are first):
 	var cfgOptProps = [
 		"displayEndInfoScreen",
-		"userInputTimeout",
 		"reWrapQuoteLines",
 		"useQuoteLineInitials",
 		"indentQuoteLinesWithInitials",
@@ -175,7 +180,6 @@ function doBehaviorMenu()
 	var optionStrs = [
 		// Toggle options:
 		"Display end info screen",
-		"Enable user input timeout",
 		"Re-wrap quote lines",
 		"Use author initials in quoted lines",
 		"Indent quoted lines with author initials",
@@ -204,8 +208,8 @@ function doBehaviorMenu()
 	// Build the array of items to be displayed on the menu
 	var menuItems = [];
 	// Toggle (on/off) settings
-	const enableTextReplacementsIdx = 15;
-	var optionIdx = 0
+	const enableTextReplacementsIdx = 14;
+	var optionIdx = 0;
 	for (; optionIdx < enableTextReplacementsIdx; ++optionIdx)
 		menuItems.push(formatCfgMenuText(itemTextMaxLen, optionStrs[optionIdx], gCfgInfo.cfgSections.BEHAVIOR[cfgOptProps[optionIdx]]));
 	// Text replacements can be a boolean true/false or "regex"
@@ -239,11 +243,11 @@ function doBehaviorMenu()
 	{
 		uifc.help_text = doBehaviorMenu.mainScreenHelp;
 		var optionMenuSelection = uifc.list(winMode, menuTitle, menuItems, doBehaviorMenu.ctx);
-		doBehaviorMenu.ctx.cur = optionMenuSelection; // Remember the current selected item
 		if (optionMenuSelection == -1) // ESC
 			continueOn = false;
 		else
 		{
+			doBehaviorMenu.ctx.cur = optionMenuSelection; // Remember the current selected item
 			var optName = cfgOptProps[optionMenuSelection];
 			var itemType = typeof(gCfgInfo.cfgSections.BEHAVIOR[optName]);
 			uifc.help_text = doBehaviorMenu.optHelp[optName];
@@ -251,13 +255,13 @@ function doBehaviorMenu()
 			{
 				// Enable text replacements - This is above boolean because this
 				// could be mistaken for a boolean if it's true or false
-				// Store the current value wo we can see if it changes
+				// Store the current value so we can see if it changes
 				var valBackup = gCfgInfo.cfgSections.BEHAVIOR.enableTextReplacements;
 				// Prompt the user
 				var ctx = uifc.list.CTX();
 				if (typeof(gCfgInfo.cfgSections.BEHAVIOR.enableTextReplacements) === "boolean")
 					ctx.cur = gCfgInfo.cfgSections.BEHAVIOR.enableTextReplacements ? 0 : 1;
-				else if (gCfgInfo.cfgSections.BEHAVIOR.enableTextReplacements.toLowerCase() === "regex")
+				else // "regex"
 					ctx.cur = 2;
 				var txtReplacementsSelection = uifc.list(winMode, optionStrs[optionMenuSelection], ["Yes", "No", "Regex"], ctx);
 				switch (txtReplacementsSelection)
@@ -283,7 +287,7 @@ function doBehaviorMenu()
 				// Default border style for memes
 				var valBackup = gCfgInfo.cfgSections.BEHAVIOR.memeDefaultBorder;
 				// Prompt the user
-				var possibleOptions = ["none", "single", "mixed1", "mixed2", "mixed3", "double", "ornate1", "ornate2", "ornate3"];
+				var possibleOptions = gMemeBorderNames;
 				var ctx = uifc.list.CTX();
 				var currentSelectedOptIdx = possibleOptions.indexOf(gCfgInfo.cfgSections.BEHAVIOR.memeDefaultBorder);
 				if (currentSelectedOptIdx > -1)
@@ -294,7 +298,7 @@ function doBehaviorMenu()
 				if (gCfgInfo.cfgSections.BEHAVIOR.memeDefaultBorder != valBackup)
 				{
 					anyOptionChanged = true;
-					menuItems[optionMenuSelection] = formatCfgMenuText(itemTextMaxLen, "Border style", possibleOptions[borderStyleSelection]);
+					menuItems[optionMenuSelection] = formatCfgMenuText(itemTextMaxLen, optionStrs[optionMenuSelection], possibleOptions[borderStyleSelection]);
 				}
 			}
 			else if (optName == "memeJustify")
@@ -302,7 +306,7 @@ function doBehaviorMenu()
 				// Text justification for memes
 				var valBackup = gCfgInfo.cfgSections.BEHAVIOR.memeJustify;
 				// Prompt the user
-				var possibleOptions = ["left", "center", "right"];
+				var possibleOptions = gMemeJustifyNames;
 				var ctx = uifc.list.CTX();
 				var currentSelectedOptIdx = possibleOptions.indexOf(gCfgInfo.cfgSections.BEHAVIOR.memeJustify);
 				if (currentSelectedOptIdx > -1)
@@ -313,7 +317,7 @@ function doBehaviorMenu()
 				if (gCfgInfo.cfgSections.BEHAVIOR.memeJustify != valBackup)
 				{
 					anyOptionChanged = true;
-					menuItems[optionMenuSelection] = formatCfgMenuText(itemTextMaxLen, "Meme text justification", possibleOptions[memeTextJustifySelection]);
+					menuItems[optionMenuSelection] = formatCfgMenuText(itemTextMaxLen, optionStrs[optionMenuSelection], possibleOptions[memeTextJustifySelection]);
 				}
 			}
 			else if (itemType === "boolean")
@@ -327,11 +331,12 @@ function doBehaviorMenu()
 				var promptStr = optionStrs[optionMenuSelection];
 				var initialVal = gCfgInfo.cfgSections.BEHAVIOR[optName].toString();
 				var minVal = 1;
+				var maxVal = (optName == "memeDefaultColor" ? gNumMemeColors : Infinity);
 				var userInput = uifc.input(WIN_MID, promptStr, initialVal, 0, K_NUMBER|K_EDIT);
 				if (typeof(userInput) === "string" && userInput.length > 0)
 				{
 					var value = parseInt(userInput);
-					if (!isNaN(value) && value >= minVal && gCfgInfo.cfgSections.BEHAVIOR[optName] != value)
+					if (!isNaN(value) && value >= minVal && value <= maxVal && gCfgInfo.cfgSections.BEHAVIOR[optName] != value)
 					{
 						gCfgInfo.cfgSections.BEHAVIOR[optName] = value;
 						anyOptionChanged = true;
@@ -356,7 +361,7 @@ function doBehaviorMenu()
 				var userInput = uifc.input(WIN_MID, optionStrs[optionMenuSelection], gCfgInfo.cfgSections.BEHAVIOR.taglinePrefix, 0, K_EDIT);
 				if (typeof(userInput) === "string" && userInput != gCfgInfo.cfgSections.BEHAVIOR.taglinePrefix)
 				{
-					gCfgInfo.cfgSections.BEHAVIOR.tagLineFilename = userInput;
+					gCfgInfo.cfgSections.BEHAVIOR.taglinePrefix = userInput;
 					anyOptionChanged = true;
 					menuItems[optionMenuSelection] = formatCfgMenuText(itemTextMaxLen, "Tagline prefix", userInput);
 				}
@@ -365,8 +370,12 @@ function doBehaviorMenu()
 			{
 				// Dictionary filenames
 				var userInput = promptDictionaries();
-				anyOptionChanged = (userInput != gCfgInfo.cfgSections.BEHAVIOR.dictionaryFilenames);
-				gCfgInfo.cfgSections.BEHAVIOR.dictionaryFilenames = userInput;
+				if (userInput != gCfgInfo.cfgSections.BEHAVIOR.dictionaryFilenames)
+				{
+					gCfgInfo.cfgSections.BEHAVIOR.dictionaryFilenames = userInput;
+					anyOptionChanged = true;
+					menuItems[optionMenuSelection] = formatCfgMenuText(itemTextMaxLen, optionStrs[optionMenuSelection], userInput);
+				}
 			}
 		}
 	}
@@ -400,7 +409,8 @@ function doIceColors()
 	{
 		uifc.help_text = word_wrap(helpText, gHelpWrapWidth);
 		var selection = uifc.list(winMode, "SlyEdit Ice Colors", menuItems, doIceColors.ctx);
-		doIceColors.ctx.cur = selection; // Remember the current selected item
+		if (selection >= 0)
+			doIceColors.ctx.cur = selection; // Remember the current selected item
 		switch (selection)
 		{
 			case -1: // ESC
@@ -413,9 +423,11 @@ function doIceColors()
 				break;
 			case 1: // Theme file
 				var dictFilenames = getAbbreviatedThemeFilenameList("Ice");
+				// Start with the current theme selected
+				var currentTheme = gCfgInfo.cfgSections.ICE_COLORS.ThemeFilename.replace(/\.cfg$/, "");
+				doIceColors.theme_ctx.cur = Math.max(dictFilenames.indexOf(currentTheme), 0);
 				var themeSelection = uifc.list(winMode, "SlyEdit Ice Theme", dictFilenames, doIceColors.theme_ctx);
-				doIceColors.theme_ctx.cur = themeSelection; // Remember the current selected item
-				if (themeSelection >= 0 && themeSelection < dictFilenames.length)
+				if (themeSelection >= 0 && themeSelection < dictFilenames.length && dictFilenames[themeSelection] != currentTheme)
 				{
 					gCfgInfo.cfgSections.ICE_COLORS.ThemeFilename = dictFilenames[themeSelection] + ".cfg";
 					menuItems[1] = format(formatStr, "Theme file", dictFilenames[themeSelection]);
@@ -451,7 +463,8 @@ function doDCTColors()
 	{
 		uifc.help_text = word_wrap(helpText, gHelpWrapWidth);
 		var selection = uifc.list(winMode, "SlyEdit DCT Colors", menuItems, doDCTColors.ctx);
-		doDCTColors.ctx.cur = selection; // Remember the current selected item
+		if (selection >= 0)
+			doDCTColors.ctx.cur = selection; // Remember the current selected item
 		switch (selection)
 		{
 			case -1: // ESC
@@ -459,9 +472,11 @@ function doDCTColors()
 				break;
 			case 0: // Theme file
 				var dictFilenames = getAbbreviatedThemeFilenameList("DCT");
+				// Start with the current theme selected
+				var currentTheme = gCfgInfo.cfgSections.DCT_COLORS.ThemeFilename.replace(/\.cfg$/, "");
+				doDCTColors.theme_ctx.cur = Math.max(dictFilenames.indexOf(currentTheme), 0);
 				var themeSelection = uifc.list(winMode, "SlyEdit DCT Theme", dictFilenames, doDCTColors.theme_ctx);
-				doDCTColors.theme_ctx.cur = themeSelection; // Remember the current selected item
-				if (themeSelection >= 0 && themeSelection < dictFilenames.length)
+				if (themeSelection >= 0 && themeSelection < dictFilenames.length && dictFilenames[themeSelection] != currentTheme)
 				{
 					gCfgInfo.cfgSections.DCT_COLORS.ThemeFilename = dictFilenames[themeSelection] + ".cfg";
 					menuItems[0] = format(formatStr, "Theme file", dictFilenames[themeSelection]);
@@ -477,12 +492,8 @@ function doDCTColors()
 // or the string "regex".
 function getTxtReplacementsVal()
 {
-	var txtReplacementsItemVal = "";
-	if (gCfgInfo.cfgSections.BEHAVIOR.textReplacementsUseRegex)
-		txtReplacementsItemVal = "Regex";
-	else
-		txtReplacementsItemVal = gCfgInfo.cfgSections.BEHAVIOR.enableTextReplacements;
-	return txtReplacementsItemVal;
+	var txtReplacementsVal = gCfgInfo.cfgSections.BEHAVIOR.enableTextReplacements;
+	return (txtReplacementsVal === "regex" ? "Regex" : txtReplacementsVal);
 }
 
 // Formats text for a behavior option
@@ -525,14 +536,20 @@ function inputCfgObjBoolean(pCfgProp, pDisplayStr)
 }
 
 // Prompts the user for which dictionaries to use (for spell check)
+//
+// Return value: A comma-separated list of the chosen dictionary names.  If the user
+//               didn't change anything, this is the current setting as-is.
 function promptDictionaries()
 {
-	// Find the dictionary filenames in sbbs/ctrl
-	var dictFilenames = directory(system.ctrl_dir + "dictionary_*.txt");
+	var currentSetting = gCfgInfo.cfgSections.BEHAVIOR.dictionaryFilenames;
+	// Find the dictionary filenames in the same directories where SlyEdit looks for them
+	var dictFilenames = directory(system.mods_dir + "dictionary_*.txt");
+	dictFilenames = dictFilenames.concat(directory(system.ctrl_dir + "dictionary_*.txt"));
+	dictFilenames = dictFilenames.concat(directory(js.exec_dir + "dictionary_*.txt"));
 	if (dictFilenames.length == 0)
 	{
-		uifc.msg("There are no dictionaries available in ctrl/");
-		return "";
+		uifc.msg("There are no dictionaries available in mods/, ctrl/, or exec/");
+		return currentSetting;
 	}
 
 	// Abbreviated dictionary names: Get just the filename without the full path,
@@ -542,11 +559,16 @@ function promptDictionaries()
 	{
 		var dictFilename = file_getname(dictFilenames[i]).replace(/\.txt$/, "");
 		dictFilename = dictFilename.replace(/^dictionary_/, "");
-		abbreviatedDictNames.push(dictFilename);
+		// The same dictionary could be in more than one of the directories
+		if (abbreviatedDictNames.indexOf(dictFilename) < 0)
+			abbreviatedDictNames.push(dictFilename);
 	}
 
-	// Split the current list of dictionaries into an array
-	var existingDictionaries = gCfgInfo.cfgSections.BEHAVIOR.dictionaryFilenames.split(",");
+	// Split the current list of dictionaries into an array.  In the configuration file, they
+	// can be in the format dictionary_<language>.txt, <language>.txt, or just <language>.
+	var existingDictionaries = currentSetting.split(",");
+	for (var i = 0; i < existingDictionaries.length; ++i)
+		existingDictionaries[i] = existingDictionaries[i].replace(/^dictionary_/, "").replace(/\.txt$/, "");
 	// A map of abbreviated dictionary names and booleans for their enabled status
 	var dictToggleVals = {};
 	for (var i = 0; i < abbreviatedDictNames.length; ++i)
@@ -568,9 +590,11 @@ function promptDictionaries()
 	var helpText = "Here, you can enable which dictionaries to use for spell check.  ";
 	helpText += "The dictionary filenames are in the format dictionary_<language>.txt, where ";
 	helpText += "<language> is the language name.  The dictionary files are located in either ";
-	helpText += "sbbs/mods, sbbs/ctrl, or the same directory as SlyEdit.";
+	helpText += "sbbs/mods, sbbs/ctrl, or the same directory as SlyEdit.  ";
+	helpText += "If none are enabled, all of the dictionaries will be used.";
 	uifc.help_text = word_wrap(helpText, gHelpWrapWidth);
 	// User input loop
+	var anyToggled = false;
 	var continueOn = true;
 	while (continueOn)
 	{
@@ -581,13 +605,17 @@ function promptDictionaries()
 		{
 			var abbreviatedDictName = abbreviatedDictNames[selection];
 			dictToggleVals[abbreviatedDictName] = !dictToggleVals[abbreviatedDictName];
+			anyToggled = true;
 			var enabledStr = dictToggleVals[abbreviatedDictName] ? "Yes" : "No";
 			dictMenuItems[selection] = format(formatStr, abbreviatedDictName, enabledStr);
 			ctx.cur = selection; // Remember the current selected item index
 		}
 	}
 
-	// Build a comma-separated list of the Abbreviated dictionary names and return it
+	if (!anyToggled)
+		return currentSetting;
+
+	// Build a comma-separated list of the abbreviated dictionary names and return it
 	var dictNames = "";
 	for (var dictName in dictToggleVals)
 	{
@@ -643,8 +671,6 @@ function getOptionHelpText()
 	var optionHelpText = {};
 	optionHelpText["displayEndInfoScreen"] = "Display end info screen: Whether or not to display editor info when exiting";
 
-	optionHelpText["userInputTimeout"] = "User input timeout: Whether or not to enable user inactivity timeout";
-
 	optionHelpText["reWrapQuoteLines"] = "Re-wrap quote lines: If true, quote lines will be re-wrapped so that they are complete ";
 	optionHelpText["reWrapQuoteLines"] += "but still look good when quoted.  If this option is disabled, then quote lines will ";
 	optionHelpText["reWrapQuoteLines"] += "simply be trimmed to fit into the message. Users can change this for themselves too.";
@@ -666,7 +692,8 @@ function getOptionHelpText()
 
 	optionHelpText["allowCrossPosting"] = "Allow cross-posting: Whether or not to allow cross-posting to multiple sub-boards";
 
-	optionHelpText["enableTaglines"] = "Enable taglines: Whether or not to enable the option to add a tagline.";
+	optionHelpText["enableTaglines"] = "Enable taglines: Whether or not to enable the option to add a tagline. Users can ";
+	optionHelpText["enableTaglines"] += "change this for themselves too.";
 
 	optionHelpText["shuffleTaglines"] = "Shuffle taglines: Whether or not to shuffle (randomize) the list of taglines when they are ";
 	optionHelpText["shuffleTaglines"] += "displayed for the user to choose from";
@@ -678,21 +705,22 @@ function getOptionHelpText()
 	optionHelpText["ctrlQQuote"] = "Ctrl-Q to quote: Use Ctrl-Q hotkey to quote. If not, Ctrl-Y will be used. This is a default ";
 	optionHelpText["ctrlQQuote"] += "value for a user setting; users are allowed to toggle this according to their preference ";
 	optionHelpText["ctrlQQuote"] += "(also dependent on what terminal they're using, since Ctrl-Q can be used to toggle ";
-	optionHelpText["ctrlQQuote"] += "XON/XOFF flow control or disconnect.";
+	optionHelpText["ctrlQQuote"] += "XON/XOFF flow control or disconnect).";
 
 	optionHelpText["enableTextReplacements"] = "Enable text replacements: Whether or not to enable text replacements (AKA macros). Can be ";
 	optionHelpText["enableTextReplacements"] += "true, false, or 'regex' to use regular expressions.";
 
-	optionHelpText["tagLineFilename"] = "Tagline filename: The name of the file where tag lines are stored. This file is loaded ";
-	optionHelpText["tagLineFilename"] += "from the sbbs ctrl directory.";
+	optionHelpText["tagLineFilename"] = "Tagline filename: The name of the file where tag lines are stored. This file can be ";
+	optionHelpText["tagLineFilename"] += "in either sbbs/mods, sbbs/ctrl, or the same directory as SlyEdit.";
 
 	optionHelpText["taglinePrefix"] = "Tagline prefix: Text to add to the front of a tagline when adding it to the message. This ";
-	optionHelpText["taglinePrefix"] += "can be blank (nothing after the =) if no prefix is desired.";
+	optionHelpText["taglinePrefix"] += "can be blank if no prefix is desired.";
 
 	optionHelpText["dictionaryFilenames"] = "Dictionary filenames: These are dictionaries to use for spell check.  ";
 	optionHelpText["dictionaryFilenames"] += "The dictionary filenames are in the format dictionary_<language>.txt, where ";
 	optionHelpText["dictionaryFilenames"] += "<language> is the language name.  The dictionary files are located in either ";
-	optionHelpText["dictionaryFilenames"] += "sbbs/mods, sbbs/ctrl, or the same directory as SlyEdit. Users can change ";
+	optionHelpText["dictionaryFilenames"] += "sbbs/mods, sbbs/ctrl, or the same directory as SlyEdit. If none are ";
+	optionHelpText["dictionaryFilenames"] += "chosen, all of the dictionaries will be used. Users can change ";
 	optionHelpText["dictionaryFilenames"] += "this for themselves too.";
 
 	optionHelpText["memeMaxTextLen"] = "Maximum meme text length: The maximum text length allowed for memes. A 'meme' for messages ";
@@ -704,7 +732,7 @@ function getOptionHelpText()
 
 	optionHelpText["memeDefaultBorder"] = "Meme default border style: The default border style for meme input.";
 
-	optionHelpText["memeDefaultColor"] = "Meme default color number: The default color (number) for meme input.";
+	optionHelpText["memeDefaultColor"] = "Meme default color number: The default color for meme input (a number from 1 to " + gNumMemeColors + ").";
 
 	optionHelpText["memeJustify"] = "Meme justification: The text justification for meme input (left, center, right).";
 
@@ -752,18 +780,15 @@ function getAbbreviatedThemeFilenameList(pIceOrDCT)
 	var dictFilenames = {};
 	var dictFilenamesArray = directory(system.ctrl_dir + "Sly" + pIceOrDCT + "Colors_*.cfg");
 	dictFilenamesArray = dictFilenamesArray.concat(directory(system.mods_dir + "Sly" + pIceOrDCT + "Colors_*.cfg"));
+	// Use just the filename without the leading path, since the same filename can be
+	// in both directories, and remove the trailing .cfg
 	for (var i = 0; i < dictFilenamesArray.length; ++i)
-		dictFilenames[dictFilenamesArray[i]] = true;
+		dictFilenames[file_getname(dictFilenamesArray[i]).replace(/\.cfg$/, "")] = true;
 
-	// For each dictionary filename, get just the filename without the
-	// leading path and remove the trailing .cfg, and build a dictionary
-	// of these abbreviated filenames.
+	// Build an array of these abbreviated filenames
 	var abbreviatedDictFilenames = [];
 	for (var filename in dictFilenames)
-	{
-		var abbreviatedFilename = file_getname(filename.replace(/\.cfg$/, ""));
-		abbreviatedDictFilenames.push(abbreviatedFilename);
-	}
+		abbreviatedDictFilenames.push(filename);
 	return abbreviatedDictFilenames;
 }
 
@@ -788,7 +813,7 @@ function genFullPathCfgFilename(pFilename)
 //
 // Return value: An object with the following properties:
 //               cfgFilename: The full path & filename of the SlyEdit configuration file that was read
-//               cfgSections: A dictionary of the INI sections (BEHAVIOR, ICE_COLORS, DCT_COLORS)
+//               cfgSections: A dictionary of the INI sections (BEHAVIOR, STRINGS, ICE_COLORS, DCT_COLORS)
 function readSlyEditCfgFile()
 {
 	var retObj = {
@@ -804,86 +829,101 @@ function readSlyEditCfgFile()
 	{
 		var iniSectionNames = cfgFile.iniGetSections();
 		for (var i = 0; i < iniSectionNames.length; ++i)
-			retObj.cfgSections[iniSectionNames[i]] = cfgFile.iniGetObject(iniSectionNames[i]);
+		{
+			// The last argument includes settings that are blank, such as taglinePrefix if no prefix is desired
+			retObj.cfgSections[iniSectionNames[i]] = cfgFile.iniGetObject(iniSectionNames[i], false, true);
+		}
 		cfgFile.close();
 
 		print("");
 		print("- Loaded config file: " + retObj.cfgFilename);
 		print("")
 	}
-	// In case some settings weren't loaded, add defaults
-	if (!retObj.cfgSections.hasOwnProperty("BEHAVIOR"))
-		retObj.cfgSections.BEHAVIOR = {};
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("displayEndInfoScreen"))
-		retObj.cfgSections.BEHAVIOR.displayEndInfoScreen = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("userInputTimeout"))
-		retObj.cfgSections.BEHAVIOR.userInputTimeout = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("reWrapQuoteLines"))
-		retObj.cfgSections.BEHAVIOR.reWrapQuoteLines = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("allowColorSelection"))
-		retObj.cfgSections.BEHAVIOR.allowColorSelection = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("saveColorsAsANSI"))
-		retObj.cfgSections.BEHAVIOR.saveColorsAsANSI = false;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("allowCrossPosting"))
-		retObj.cfgSections.BEHAVIOR.allowCrossPosting = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("enableTextReplacements"))
-		retObj.cfgSections.BEHAVIOR.enableTextReplacements = false;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("tagLineFilename"))
-		retObj.cfgSections.BEHAVIOR.tagLineFilename = "SlyEdit_Taglines.txt";
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("taglinePrefix"))
-		retObj.cfgSections.BEHAVIOR.taglinePrefix = "...";
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("quoteTaglines"))
-		retObj.cfgSections.BEHAVIOR.quoteTaglines = false;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("shuffleTaglines"))
-		retObj.cfgSections.BEHAVIOR.shuffleTaglines = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("allowUserSettings"))
-		retObj.cfgSections.BEHAVIOR.allowUserSettings = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("useQuoteLineInitials"))
-		retObj.cfgSections.BEHAVIOR.useQuoteLineInitials = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("indentQuoteLinesWithInitials"))
-		retObj.cfgSections.BEHAVIOR.indentQuoteLinesWithInitials = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("enableTaglines"))
-		retObj.cfgSections.BEHAVIOR.enableTaglines = false;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("allowEditQuoteLines"))
-		retObj.cfgSections.BEHAVIOR.allowEditQuoteLines = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("allowSpellCheck"))
-		retObj.cfgSections.BEHAVIOR.allowSpellCheck = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("ctrlQQuote"))
-		retObj.cfgSections.BEHAVIOR.ctrlQQuote = true;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("dictionaryFilenames"))
-		retObj.cfgSections.BEHAVIOR.dictionaryFilenames = "en,en-US-supplemental";
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("memeMaxTextLen"))
-		retObj.cfgSections.BEHAVIOR.memeMaxTextLen = 500;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("memeDefaultWidth"))
-		retObj.cfgSections.BEHAVIOR.memeDefaultWidth = 39;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("memeStyleRandom"))
-		retObj.cfgSections.BEHAVIOR.memeStyleRandom = false;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("memeDefaultBorder"))
-		retObj.cfgSections.BEHAVIOR.memeDefaultBorder = "double";
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("memeDefaultColor"))
-		retObj.cfgSections.BEHAVIOR.memeDefaultColor = 4;
-	if (!retObj.cfgSections.BEHAVIOR.hasOwnProperty("memeJustify"))
-		retObj.cfgSections.BEHAVIOR.memeJustify = "center";
+	// For any settings that are missing (or aren't valid), use the same defaults that SlyEdit does
+	setCfgSectionDefaults(retObj.cfgSections, "BEHAVIOR", {
+		displayEndInfoScreen: true,
+		reWrapQuoteLines: true,
+		useQuoteLineInitials: true,
+		indentQuoteLinesWithInitials: true,
+		allowEditQuoteLines: true,
+		allowUserSettings: true,
+		allowColorSelection: true,
+		saveColorsAsANSI: false,
+		allowCrossPosting: true,
+		enableTaglines: false,
+		shuffleTaglines: false,
+		quoteTaglines: false,
+		allowSpellCheck: true,
+		ctrlQQuote: true,
+		tagLineFilename: "SlyEdit_Taglines.txt",
+		taglinePrefix: "... ",
+		dictionaryFilenames: "", // All dictionaries
+		memeMaxTextLen: 500,
+		memeDefaultWidth: 39,
+		memeStyleRandom: false,
+		memeDefaultColor: 1
+	});
+	setCfgSectionDefaults(retObj.cfgSections, "STRINGS", { stringsFilename: "SlyEditStrings_En.cfg" });
+	setCfgSectionDefaults(retObj.cfgSections, "ICE_COLORS", {
+		menuOptClassicColors: true,
+		ThemeFilename: "SlyIceColors_BlueIce.cfg"
+	});
+	setCfgSectionDefaults(retObj.cfgSections, "DCT_COLORS", { ThemeFilename: "SlyDCTColors_Default.cfg" });
 
-	if (!retObj.cfgSections.hasOwnProperty("STRINGS"))
-	{
-		retObj.cfgSections.STRINGS = {
-			stringsFilename: "SlyEditStrings_En.cfg"
-		};
-	}
-
-	if (!retObj.cfgSections.hasOwnProperty("ICE_COLORS"))
-		retObj.cfgSections.ICE_COLORS = {};
-	if (!retObj.cfgSections.ICE_COLORS.hasOwnProperty("menuOptClassicColors"))
-		retObj.cfgSections.ICE_COLORS.menuOptClassicColors = true;
-	if (!retObj.cfgSections.ICE_COLORS.hasOwnProperty("ThemeFilename"))
-		retObj.cfgSections.ICE_COLORS.ThemeFilename = "SlyIceColors_BlueIce.cfg";
-
-	if (!retObj.cfgSections.hasOwnProperty("DCT_COLORS"))
-		retObj.cfgSections.DCT_COLORS = {};
-	if (!retObj.cfgSections.DCT_COLORS.hasOwnProperty("ThemeFilename"))
-		retObj.cfgSections.DCT_COLORS.ThemeFilename = "SlyDCTColors_Default.cfg";
+	// These settings can have more than one type of value
+	var behavior = retObj.cfgSections.BEHAVIOR;
+	if (typeof(behavior.enableTextReplacements) !== "boolean")
+		behavior.enableTextReplacements = (String(behavior.enableTextReplacements).toLowerCase() === "regex" ? "regex" : false);
+	// The border can be a name or a 1-based number, and the justification can be a name or a 0-based number
+	behavior.memeDefaultBorder = getMemeOptName(behavior.memeDefaultBorder, gMemeBorderNames, 1, "border_", "none");
+	behavior.memeJustify = getMemeOptName(behavior.memeJustify, gMemeJustifyNames, 0, "justify_", "center");
 	return retObj;
+}
+
+// Helper for readSlyEditCfgFile(): Sets defaults for a section's settings that are missing or
+// have the wrong type of value (SlyEdit ignores those)
+//
+// Parameters:
+//  pCfgSections: The dictionary of the INI sections.  The section will be added if it's not there.
+//  pSectionName: The name of the section
+//  pDefaults: An object containing the default settings for the section
+function setCfgSectionDefaults(pCfgSections, pSectionName, pDefaults)
+{
+	// A section with nothing in it is null
+	if (!pCfgSections.hasOwnProperty(pSectionName) || pCfgSections[pSectionName] === null)
+		pCfgSections[pSectionName] = {};
+	var section = pCfgSections[pSectionName];
+	for (var prop in pDefaults)
+	{
+		if (typeof(section[prop]) !== typeof(pDefaults[prop]))
+			section[prop] = pDefaults[prop];
+	}
+}
+
+// Helper for readSlyEditCfgFile(): Gets the name of a meme option (border or justification) from
+// its value in the configuration file, which can be a name or a number
+//
+// Parameters:
+//  pVal: The value from the configuration file
+//  pNames: An array of the valid names, in the order of their numbers
+//  pFirstNum: The number of the first name
+//  pNamePrefix: An optional prefix that the name can have in the configuration file (lower-case)
+//  pDefaultName: The name to use if the value isn't valid
+//
+// Return value: One of the names
+function getMemeOptName(pVal, pNames, pFirstNum, pNamePrefix, pDefaultName)
+{
+	var nameIdx = -1;
+	if (typeof(pVal) === "number")
+		nameIdx = pVal - pFirstNum;
+	else if (typeof(pVal) === "string")
+	{
+		var name = pVal.toLowerCase();
+		if (name.indexOf(pNamePrefix) == 0)
+			name = name.substr(pNamePrefix.length);
+		nameIdx = pNames.indexOf(name);
+	}
+	return (pNames[nameIdx] !== undefined ? pNames[nameIdx] : pDefaultName);
 }
 
 // Saves the SlyEdit configuration file using the settings in gCfgInfo

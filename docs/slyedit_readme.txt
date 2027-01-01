@@ -1,6 +1,6 @@
                          SlyEdit message editor
-                              Version 2.06
-                        Release date: 2026-12-30
+                              Version 2.07
+                        Release date: 2027-01-01
 
                                   by
 
@@ -15,7 +15,7 @@
 This file describes SlyEdit, a message editor for Synchronet.
 Note: For sysops who already have a previous version of SlyEdit
 installed and are upgrading to this version, please see the file
-Upgrading.txt.
+SlyEdit_Upgrading.txt.
 
 Contents
 ========
@@ -45,7 +45,8 @@ find SlyEdit useful and enjoy using it.
 2. Introduction
 ===============
 SlyEdit is a message editor that I wrote in JavaScript for Synchronet, which
-can mimic the look and feel of IceEdit or DCT Edit.  SlyEdit also supports
+can mimic the look and feel of IceEdit or DCT Edit.  For users with a RIP
+terminal, it also has a graphical interface.  SlyEdit also supports
 customization of colors via theme files, cross-posting into other message
 areas, text search, and file import & export (works with files on the
 BBS machine, and is enabled only for the sysop).
@@ -59,11 +60,10 @@ editor and can run in any environment in which Synchronet runs, without any
 modification or being re-compiled.
 
 SlyEdit will recognize the user's terminal size and set up the screen
-accordingly.  The width of the edit area will always be 80 characters and
-support up to 79 characters; however, an increased terminal size will provide
-more room for message information to be displayed.  Also, a terminal height
-greater than the standard 24 or 25 characters will provide a taller edit area,
-allowing more of the message to be seen on the screen at a time.
+accordingly.  The edit area uses the full width of the terminal.  Also, a
+terminal height greater than the standard 24 or 25 characters will provide a
+taller edit area, allowing more of the message to be seen on the screen at a
+time.
 
 SlyEdit allows the user to select/change the color of their text using the
 CTRL-K key, if the allowColorSelection is set to true in SlyEdit.cfg.  Also,
@@ -98,10 +98,12 @@ These are the steps for installation:
     file):
     - SlyEdit.js:
     https://gitlab.synchro.net/main/sbbs/-/blob/master/exec/SlyEdit.js?ref_type=heads
-    - slyedit_dct_stuff.js, slyedit_ice_stuff.js, slyedit_misc.js from sbbs/exec/load:
+    - slyedit_dct_stuff.js, slyedit_ice_stuff.js, slyedit_misc.js,
+      slyedit_rip.js from sbbs/exec/load:
     https://gitlab.synchro.net/main/sbbs/-/blob/master/exec/load/slyedit_dct_stuff.js?ref_type=heads
     https://gitlab.synchro.net/main/sbbs/-/blob/master/exec/load/slyedit_ice_stuff.js?ref_type=heads
     https://gitlab.synchro.net/main/sbbs/-/blob/master/exec/load/slyedit_misc.js?ref_type=heads
+    https://gitlab.synchro.net/main/sbbs/-/blob/master/exec/load/slyedit_rip.js?ref_type=heads
     - SlyEdit config files in sbbs/ctrl:
     https://gitlab.synchro.net/main/sbbs/-/tree/master/ctrl?ref_type=heads
     - SlyEdit documentation (slyedit_readme.txt & SlyEdit_Upgrading.txt) in sbbs/docs:
@@ -110,8 +112,12 @@ These are the steps for installation:
  2. From the Synchronet repository in sbbs/exec, copy SlyEdit.js into your
     sbbs/exec directory
  3. From the Synchronet repository, in sbbs/exec/load, copy
-    slyedit_dct_stuff.js, slyedit_ice_stuff.js, and slyedit_misc.js to your
-    sbbs/exec/load directory
+    slyedit_dct_stuff.js, slyedit_ice_stuff.js, slyedit_misc.js, and
+    slyedit_rip.js to your sbbs/exec/load directory
+    Note: The graphical interface for RIP terminals also uses rip_lib.js and
+    rip_scrollbar.js, and memes use meme_lib.js and meme_chooser.js.  Those
+    are included with Synchronet (in sbbs/exec/load), but if your version of
+    Synchronet doesn't have them, copy those as well.
  4. Copy the .cfg files into your sbbs/ctrl directory.  If you plan to
     customize your SlyEdit configuration, copy SlyEdit.example.cfg to
     SlyEdit.cfg and make your SlyEdit changes there. Your SlyEdit.cfg file
@@ -152,10 +158,16 @@ configuration program (SCFG) and select "External Programs", and then
 
 4. Features
 ===========
-SlyEdit is can mimic the look & feel of IceEdit or DCT Edit.  If the mode
+SlyEdit can mimic the look & feel of IceEdit or DCT Edit.  If the mode
 (ICE/DCT/RANDOM) is not specified on the command line, the user will be asked
 what UI mode they want upon first running SlyEdit.  SlyEdit also has the
 following features:
+- Graphical interface for RIP terminals: If the user's terminal supports RIP,
+  SlyEdit uses a graphical interface with menus, a toolbar, and mouse support,
+  which has all the same features as the DCT & Ice styles.  Users can turn
+  this off in their settings to use the DCT or Ice style instead.  It works
+  with RIPv1 and RIPv3, and it has been tested with SyncTERM 2.0.  Note that
+  in SyncTERM 2.0, UTF-8 encoding can be used with RIPv3 but not with RIPv1.
 - Message quoting: When replying to a message, users can select lines from the
   message to quote.  By default, SlyEdit puts the initials of the original
   author in front of the quote lines to indicate who originally wrote those
@@ -192,11 +204,20 @@ following features:
   /S: Save
   /Q: Quote message
   /C: Cross-post message sub-board selection
+  /M: Add a meme
+  /T: List text replacements
+  /U: User settings
+  /UPLOAD (or /UL): Upload a message
+  /?: Show help
 - Sysops can import a file (stored on the BBS machine) into the message
 - Sysops can export the current message to a file (on the BBS machine)
-- Configuration file with behavior and color settings.  See section 4
-  (Configuration File) for more information.
+- Configuration file with behavior and color settings.  See section 5
+  (Configuration file) for more information.
 - Spell check
+- Taglines, which users can add to the end of their messages
+- Memes: Text in a stylized box with a border & background color
+- Uploading a text file to use as the message
+- User settings, which each user can change for themselves
 
 The following is a summary of the keyboard shortcuts, from SlyEdit's command
 help screen (note that file import, with Ctrl-O & Ctrl-X, are only available to
@@ -213,6 +234,7 @@ Ctrl-T       : List text replacements       | /T      : List text replacements
                                             | /U      : Your user settings
                                             | /C      : Cross-post selection
                                             | /UPLOAD : Upload a message
+                                            | /?      : Show help
 
 Command/edit keys
 -----------------
@@ -225,12 +247,9 @@ Ctrl-U       : Your user settings           | Ctrl-C  : Cross-post selection
 Ctrl-K       : Change text color            | Ctrl-R  : Spell checker
 Ctrl-O       : Import a file                | Ctrl-X  : Export to file
 
-
-A couple notes on the help screen:
-- The key help (as shown above) will be shown in a scrollable window
-- If the user's terminal supports RIP, SlyEdit will display a RIP header
-  above the help (rather than an ANSI header). RIP support is still in its
-  initial stages, and I'm not sure where else to make use of RIP yet in SlyEdit.
+The key to quote a message will be Ctrl-Y instead of Ctrl-Q if the user has
+chosen that in their settings.  The key help (as shown above) will be shown in
+a scrollable window.
 
 
 
@@ -240,9 +259,9 @@ The configuration file included in the Synchronet repository is
 SlyEdit.example.cfg in sbbs/ctrl.  You can copy it to SlyEdit.cfg to make your
 own customizations.
 
-The configuration file is split up into 3 sections - Behavior, Ice colors, and
-DCT colors.  These sections are designated by [BEHAVIOR], [ICE_COLORS], and
-[DCT_COLORS], respectively.
+The configuration file is split up into 4 sections - Behavior, strings, Ice
+colors, and DCT colors.  These sections are designated by [BEHAVIOR],
+[STRINGS], [ICE_COLORS], and [DCT_COLORS], respectively.
 
 To help with configuration, there is a menu-driven configuration script in
 sbbs/exec called slyedcfg.js. To run it, open a command prompt in the sbbs/exec
@@ -324,7 +343,7 @@ taglinePrefix                     Some text to be added to the front of
                                   =) - for instance, if you only want to put
                                   double quotes around text lines, you could
                                   set this to blank and enable the
-                                  quoteTagLines setting.
+                                  quoteTaglines setting.
 
 quoteTaglines                     Whether or not to put selected taglines in
                                   double quotes.  This defaults to false.  If
@@ -378,12 +397,12 @@ indentQuoteLinesWithInitials      When prefixing quoted messages lines with the
                                   previous author's initials, this setting
                                   specifies whether or not to indent quoted
                                   lines with a space.  Valued values are true
-                                  and false.  This setting is disabled by
+                                  and false.  This setting is enabled by
                                   default.  This setting serves as the default
                                   for the user setting, which users can
                                   configure in their own settings.
 
-enableTagLines                    Whether or not to enable the option for users
+enableTaglines                    Whether or not to enable the option for users
                                   to choose a tagline to append to their
                                   message upon saving the message.  This
                                   setting serves as the default for the user
@@ -413,7 +432,7 @@ memeStyleRandom                   For appending a meme to a message, whether or
                                   able to change it. Valid values are true and
                                   false. If this is true, the border & color
                                   settings will be ignored.
-								  
+
 memeDefaultBorder                 Default border for posting a meme. This can be
                                   one of the following:
                                   none
@@ -425,7 +444,7 @@ memeDefaultBorder                 Default border for posting a meme. This can be
                                   ornate1
                                   ornate2
                                   ornate3
-								  This can also be a number between 1 and the
+                                  This can also be a number between 1 and the
                                   maximum number of meme border styles. You can
                                   refer to sbbs/exec/load/meme_lib.js - Near the
                                   top, there are definitions such as
@@ -441,7 +460,7 @@ memeDefaultColor                  For appending a meme to a message, this is a
                                   to sbbs/exec/load/meme_chooser.js. At the time
                                   of this writing, under "function main" in that
                                   file, there is an array of attribute codes,
-                                  declared via "var attr", and there are are 7
+                                  declared via "var attr", and there are 7
                                   of them as of now.
 
 memeJustify                       For appending a meme to a message, this
@@ -466,7 +485,7 @@ Setting                           Description
 -------                           -----------
 ThemeFilename                     The name of the color theme file to use.
                                   Note: Ice-style theme settings are described
-                                  in Section 5: Ice-style Color Theme Settings.
+                                  in Section 7: Ice-style Color Theme Settings.
                                   If no theme file is specified, then default
                                   colors will be used.
 menuOptClassicColors              Whether or not to use the classic Ice-style
@@ -906,8 +925,14 @@ they want to use upon running SlyEdit.
 
 The user settings include the following:
 - The SlyEdit mode: DCT, Ice, or Random
+- Whether or not to use the RIP graphical interface when using a RIP terminal
+  (enabled by default).  This has no effect with terminals that don't support
+  RIP.
+- Whether to use Ctrl-Q or Ctrl-Y as the hotkey to quote a message
 - Whether or not to enable the option to use taglines
 - Whether or not to prompt for spell checking when saving a message
+- Whether or not to wrap quote lines to the terminal width
+- Whether or not to join quote lines when wrapping them
 - Whether or not to add the original author's initials to quote lines
   (this was previously only configurable in SlyEdit.cfg)
 - Whether or not to indent quote lines that use author's intials (this was
@@ -1010,6 +1035,35 @@ message to lower-case and comparing them with the words in the dictionary.
 ===================
 Version  Date         Description
 -------  ----         -----------
+2.07     2027-01-01   Added a graphical interface for RIP terminals, with mouse
+                      support.  It's used automatically when the user's
+                      terminal supports RIP.  There is a new user setting to
+                      turn it off and use the DCT or Ice style instead.
+                      This adds a new file, slyedit_rip.js, which goes in
+                      sbbs/exec/load with the other slyedit_*.js files.
+                      Bug fix: Page Up could cause an error when there is less
+                      than a screenful of text
+                      Bug fix: With UTF-8 terminals, accented letters & other
+                      non-ASCII characters were saved incorrectly when they were
+                      typed, quoted, imported, or uploaded
+                      Bug fix: With UTF-8 terminals, memes & some graphic
+                      characters were wrong in the message
+                      Bug fix: F (first page) in the tagline menu caused an
+                      error
+                      Bug fix: Changing the quote hotkey in the user settings
+                      now takes effect right away when the settings are opened
+                      with /U or the ESC menu, and the new hotkey is shown
+                      everywhere
+                      Bug fix: taglinePrefix can now be blank in the
+                      configuration file, as described above
+                      Bug fix: memeDefaultBorder can now be the number of the
+                      last border style
+                      Moving around and typing in large messages is faster
+                      Configurator (slyedcfg.js) bug fixes: Blank settings
+                      caused an error, changing the tagline prefix changed the
+                      tagline filename instead, and opening the dictionary
+                      list could cause other changes not to be saved.  Also
+                      removed userInputTimeout, which SlyEdit no longer uses.
 2.06     2026-12-30   Bug fix: Q now quits the dictionary language menu, as its
                       border says
 2.02     2026-04-27   Bug fix: When uploading a message (with /UPLOAD or /UL),

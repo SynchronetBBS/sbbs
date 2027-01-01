@@ -9,12 +9,6 @@
  *
  */
 
-// TODO: When the user changes their quote hotkey setting & closes the
-// user settings dialog, for optimal screen refreshing, update only the
-// portion of the line showing the quote hotkey rather than re-drawing
-// the entire line. As a starting point, see the code for
-// "case USER_SETTINGS_KEY:" in the doInputLoop() function.
-
 /* Command-line arguments:
  1 (argv[0]): Filename to read/edit
  2 (argv[1]): LEGACY - No longer needed: Editor mode ("DCT", "ICE", or "RANDOM")
@@ -67,6 +61,16 @@ else
 	load("slyedit_ice_stuff.js");
 }
 
+// The RIP mode file is only needed for terminals that support RIP.  It's loaded even
+// if the user has RIP turned off, since they can turn it on in the user settings.
+if (slyEditTermSupportsRIP())
+{
+	if (requireFnExists)
+		require("slyedit_rip.js", "redrawScreen_RIPStyle");
+	else
+		load("slyedit_rip.js");
+}
+
 
 var EDITOR_PROGRAM_NAME = "SlyEdit";
 var ERRORMSG_PAUSE_MS = 1500;
@@ -103,8 +107,8 @@ if (console.screen_columns < 80)
 }
 
 // Version information
-var EDITOR_VERSION = "2.06";
-var EDITOR_VER_DATE = "2026-12-30";
+var EDITOR_VERSION = "2.07";
+var EDITOR_VER_DATE = "2027-01-01";
 
 
 // Program variables
@@ -278,6 +282,9 @@ gCrossPostMsgSubs.numSubBoards = function () {
 //  "DCT": DCT Edit style
 //  "ICE": IceEdit style
 //  "RANDOM": Randomly choose a style
+//  "RIP": RIP graphics, which is used instead of the user's chosen style if their terminal
+//         supports RIP and they have the setting to use RIP enabled.  This isn't one
+//         of the styles the user can choose (slyEditMode in the user settings).
 // The editor style is a user setting now, and the user is able to change it
 // even at runtime, but the command-line parameter can still be used. If the
 // command-line parameter is used, then the user will not be prompted on 1st
@@ -290,7 +297,7 @@ var EDITOR_STYLE = "DCT";
 // If the user hasn't chosen a UI mode (Ice/DCT/Random) (i.e., if the
 // user hasn't used SlyEdit yet or has used SlyEdit before the user
 // setting existed), prompt the user which UI mode they want
-if (gUserSettings.slyEditMode.length == 0)
+if (gUserSettings.slyEditMode.length == 0 && !slyEditUseRIP())
 {
 	if (argv.length > 1)
 	{
@@ -310,14 +317,16 @@ if (gUserSettings.slyEditMode.length == 0)
 		}
 	}
 }
-if (gUserSettings.slyEditMode == "RANDOM")
+if (slyEditUseRIP())
+	EDITOR_STYLE = "RIP";
+else if (gUserSettings.slyEditMode == "RANDOM")
 	EDITOR_STYLE = (Math.floor(Math.random()*2) == 0) ? "DCT" : "ICE";
 else
 	EDITOR_STYLE = gUserSettings.slyEditMode;
 
 
 // Set up some standard function names for various screen/UI functionality
-// that are common to the Ice & DCT styles.
+// that are common to the Ice, DCT, and RIP styles.
 var fpDrawQuoteWindowTopBorder = null;
 var fpDisplayTextAreaBottomBorder = null;
 var fpDrawQuoteWindowBottomBorder = null;
@@ -343,6 +352,7 @@ setUIModeVars();
 // Message display & edit variables
 var gInsertMode = "INS";       // Insert (INS) or overwrite (OVR) mode
 var gQuoteLines = [];          // Array of quote lines loaded from file, if in quote mode
+var gEditingCP437File = false; // Whether a CP437 file is being edited on a UTF-8 terminal
 // Some boolean values for whether any of the quote lines had certain color codes in them.
 var gUserHasOpenedQuoteWindow = false; // Whether or not the user has opened the quote line selection window
 var gQuoteLinesTopIndex = 0;   // Index of the first displayed quote line
@@ -438,6 +448,16 @@ Object.defineProperty(js.global, "SlyEdit_areYouThereProp", {
 		// console.getkey()), which would interfere with full-screen display and scrolling display
 		// functionality.
 		bbs.replace_text(AreYouThere, "");
+
+		if (EDITOR_STYLE == "RIP")
+		{
+			console.beep();
+			showRIPStatus(js.global.slyEditData.replaceAtCodesInStr(gConfigSettings.strings.areYouThere), 1500);
+			// The Enter key is for Synchronet, as below.  After that, Synchronet clears the
+			// line with the text cursor, so the RIP screen needs to be displayed again.
+			console.ungetstr(KEY_ENTER + RIPUI_CLICK_PREFIX + "R");
+			return "";
+		}
 
 		var originalCurPos = console.getxy();
 		var originalAtrs = console.attributes;
@@ -653,6 +673,11 @@ console.attributes = "N";
 
 // Now it's edit time.
 var exitCode = doEditLoop();
+if (EDITOR_STYLE == "RIP")
+{
+	leaveRIPScreen();
+	restoreGeometryFromRIP();
+}
 
 // Clear the screen and display the end-of-program information (if the setting
 // is enabled).
@@ -833,6 +858,7 @@ if ((exitCode == 0) && (gEditLines.length > 0))
 	{
 		// Read the user's signature, in case they have one
 		var msgSigInfo = readUserSigFile();
+		msgSigInfo.sigContents = editTextToFileText(fileTextToEditText(msgSigInfo.sigContents));
 
 		// If the will cross-post into other sub-boards, then create a string containing
 		// the user's entire message.
@@ -845,13 +871,7 @@ if ((exitCode == 0) && (gEditLines.length > 0))
 				for (var i = 0; i < gEditLines.length; ++i)
 				{
 					var msgTxtLine = gEditLines[i].getText(true);
-					for (var txtLineI = 0; txtLineI < msgTxtLine.length; ++txtLineI)
-					{
-						// Credit to Deuce for this code (this was seen in fseditor.js)
-						var encoded = utf8_encode(msgTxtLine[txtLineI].charCodeAt(0));
-						for (var encodedI = 0; encodedI < encoded.length; ++encodedI)
-							msgContents += encoded[encodedI];
-					}
+					msgContents += editTextToFileText(msgTxtLine);
 					// Use a hard newline if the current edit line has one or if this is
 					// the last line of the message.
 					var useHardNewline = (gEditLines[i].hardNewlineEnd || (i == gEditLines.length-1));
@@ -950,6 +970,7 @@ if ((exitCode == 0) && (gEditLines.length > 0))
 						{
 							var msgContents2 = msgContents + "\r\n";
 							var userSignName = getSignName(subCode, gUserSettings.autoSignRealNameOnlyFirst, gUserSettings.autoSignEmailsRealName);
+							userSignName = editTextToFileText(fileTextToEditText(userSignName));
 							// If the message has colors, then for some reason we need to add another \r.
 							// Also, if the option to save the message as ANSI is enabled, then convert any
 							// Synchronet color codes in the user's sign name to ANSI before appending it
@@ -1071,13 +1092,8 @@ function saveMessageToFile()
 			// line to the file as we'd normally do, with write() or writeln()
 			if (gPrintMode & P_UTF8)
 			{
-				for (var txtLineI = 0; txtLineI < msgTxtLine.length; ++txtLineI)
-				{
-					// Credit to Deuce for this code (this was seen in fseditor.js)
-					var encoded = utf8_encode(msgTxtLine[txtLineI].charCodeAt(0));
-					for (var encodedI = 0; encodedI < encoded.length; ++encodedI)
-						msgFile.writeBin(ascii(encoded[encodedI]), 1);
-				}
+				// If a CP437 file is being edited, keep it that way
+				msgFile.write(gEditingCP437File && gJustEditingAFile ? editTextToCP437(msgTxtLine) : editTextToFileText(msgTxtLine));
 				// Write an end-line
 				// Note: The editor setting "Expand Line Feeds to CRLF" will cause
 				// line endings to be CRLF (they'd normally be just LF in *nix)
@@ -1096,7 +1112,8 @@ function saveMessageToFile()
 		{
 			msgFile.writeln("");
 			var subCode = (postingInMsgSubBoard(gMsgArea) ? gMsgAreaInfo.subBoardCode : "mail");
-			msgFile.writeln(getSignName(subCode, gUserSettings.autoSignRealNameOnlyFirst, gUserSettings.autoSignEmailsRealName));
+			var signName = getSignName(subCode, gUserSettings.autoSignRealNameOnlyFirst, gUserSettings.autoSignEmailsRealName);
+			msgFile.writeln(editTextToFileText(fileTextToEditText(signName)));
 		}
 		msgFile.close();
 		savedTheMessage = true;
@@ -1175,6 +1192,7 @@ function readQuoteOrMessageFile()
 				{
 					// Convert any color/attribute codes from other BBS software to Synchronet attribute codes
 					textLine = convertAttrsToSyncPerSysCfg(textLine, true);
+					textLine = fileTextToEditText(textLine);
 					// TODO: I'd like to comment this out & leave attribute codes in the quote lines,
 					// but that's currently causing wrapTextLinesForQuoting() to not find prefixes
 					// properly & not wrap properly
@@ -1210,6 +1228,7 @@ function readQuoteOrMessageFile()
 		}
 		else
 		{
+			gEditingCP437File = fileIsCP437(gInputFilename);
 			while (!inputFile.eof)
 			{
 				//gMsgAreaInfo.subBoardCode
@@ -1218,22 +1237,25 @@ function readQuoteOrMessageFile()
 				var textLineFromFile = inputFile.readln(8192);
 				if (typeof(textLineFromFile) !== "string") // Shouldn't be true, but I've seen it before
 					continue;
+				textLineFromFile = fileTextToEditText(textLineFromFile, gEditingCP437File);
 				var maxLineLen = console.screen_columns - 1;
+				if (EDITOR_STYLE == "RIP" && maxLineLen > 79)
+					maxLineLen = 79; // The RIP screen has up to 79 columns of text
 				if (textLineFromFile.length > maxLineLen)
 				{
 					do
 					{
 						// Note: substrWithAttrCodes() is defined in dd_lightbar_menu.js
 						var textLine = new TextLine();
-						textLine.setText(substrWithAttrCodes(textLineFromFile, 0, maxLineLen));
-						var textLineLen = console.strlen(textLineFromFile);
+						textLine.setText(editTextSubstrWithAttrs(textLineFromFile, 0, maxLineLen));
+						var textLineLen = editTextScreenLen(textLineFromFile);
 						textLine.hardNewlineEnd = (textLineLen <= maxLineLen);
 						gEditLines.push(textLine);
 						if (textLineLen > maxLineLen)
-							textLineFromFile = substrWithAttrCodes(textLineFromFile, maxLineLen);
+							textLineFromFile = editTextSubstrWithAttrs(textLineFromFile, maxLineLen, textLineLen - maxLineLen);
 						else
 							textLineFromFile = "";
-					} while (console.strlen(textLineFromFile) > 0);
+					} while (editTextScreenLen(textLineFromFile) > 0);
 				}
 				else
 				{
@@ -1276,6 +1298,89 @@ function readQuoteOrMessageFile()
 	}
 }
 
+// Moves the cursor in the edit area.  In RIP mode, this does nothing, because the cursor
+// is shown when getting a key from the user.
+//
+// Parameters:
+//  pX: The column, or an object with x and y
+//  pY: The row (not used if pX is an object)
+function editorGotoXY(pX, pY)
+{
+	if (EDITOR_STYLE == "RIP")
+		return;
+	if (typeof(pX) === "object")
+		console.gotoxy(pX);
+	else
+		console.gotoxy(pX, pY);
+}
+
+// Sets the color on the screen for text the user types.  In RIP mode, this does nothing,
+// because the message is displayed when getting a key from the user.
+//
+// Parameters:
+//  pAttrCodes: The Synchronet attribute codes for the color
+function applyEditColor(pAttrCodes)
+{
+	if (EDITOR_STYLE != "RIP")
+		console.print(pAttrCodes);
+}
+
+// Displays the message for when the user didn't type anything for too long
+function displayInputTimeoutMsg()
+{
+	if (EDITOR_STYLE == "RIP")
+		leaveRIPScreen();
+	console.crlf();
+	console.print("\x01n\x01h\x01r" + EDITOR_PROGRAM_NAME + ": Input timeout reached.");
+}
+
+// Switches between the RIP style and the user's other style, if the user changed the setting for
+// using RIP.  This also draws the screen again in that case.
+//
+// Parameters:
+//  pCurpos: The position of the cursor, with x and y
+//
+// Return value: The number of rows that the cursor moved on the screen (it might not
+//               be 0 even if the cursor is still on the same message line)
+function switchToOrFromRIPIfNeeded(pCurpos)
+{
+	var useRIP = slyEditUseRIP();
+	if (useRIP == (EDITOR_STYLE == "RIP"))
+		return 0;
+
+	// Keep the same message line at the top, if the current line would be visible
+	var cursorRow = pCurpos.y - gEditTop;
+	if (useRIP)
+	{
+		EDITOR_STYLE = "RIP";
+		setUIModeVars();
+		setRIPGeometry(false);
+		useWideRIPLayoutIfNeeded();
+	}
+	else
+	{
+		leaveRIPScreen();
+		restoreGeometryFromRIP();
+		// The user might not have chosen another style yet
+		if (gUserSettings.slyEditMode.length == 0 && letUserSelectUIMode(false) == "")
+			gUserSettings.slyEditMode = "DCT";
+		if (gUserSettings.slyEditMode == "RANDOM")
+			EDITOR_STYLE = (Math.floor(Math.random()*2) == 0) ? "DCT" : "ICE";
+		else
+			EDITOR_STYLE = gUserSettings.slyEditMode;
+		setUIModeVars();
+	}
+	if (cursorRow > gEditBottom - gEditTop)
+		cursorRow = gEditBottom - gEditTop;
+	if (cursorRow > gEditLinesIndex)
+		cursorRow = gEditLinesIndex;
+	var newY = gEditTop + cursorRow;
+	clearEditAreaBuffer();
+	fpRedrawScreen(gEditLeft, gEditRight, gEditTop, gEditBottom, gTextAttrs, gInsertMode, gUseQuotes,
+	               gUserSettings.ctrlQQuote, gEditLinesIndex-cursorRow, displayEditLines);
+	return newY - pCurpos.y;
+}
+
 // Edit mode & input loop
 function doEditLoop()
 {
@@ -1315,6 +1420,12 @@ function doEditLoop()
 	const INSERT_MEME_KEY_COMBO_1    = "/m";
 	const INSERT_MEME_KEY_COMBO_2    = "/M";
 
+	if (EDITOR_STYLE == "RIP")
+	{
+		setRIPGeometry(false);
+		useWideRIPLayoutIfNeeded();
+	}
+
 	// Draw the screen.
 	// Note: This is purposefully drawing the top of the message.  We
 	// want to place the cursor at the first character on the top line,
@@ -1328,7 +1439,7 @@ function doEditLoop()
 	gCurPos.x = gEditLeft;
 	gCurPos.y = gEditTop;
 	var curpos = gCurPos;
-	console.gotoxy(curpos);
+	editorGotoXY(curpos);
 
 	// initialTimeLeft and updateTimeLeft will be used to keep track of the user's
 	// time remaining so that we can update the user's time left on the screen.
@@ -1342,8 +1453,23 @@ function doEditLoop()
 	var continueOn = true;
 	while (continueOn)
 	{
+		// The user can change the quote hotkey in their settings, which can be opened in a few ways
+		QUOTE_KEY = gUserSettings.ctrlQQuote ? CTRL_Q : CTRL_Y;
+
 		// Get a key from the user
-		userInput = console.getkey(K_NOCRLF|K_NOSPIN|K_NUL);
+		if (EDITOR_STYLE == "RIP")
+		{
+			// This also shows the current state of the message
+			userInput = getRIPEditKey(curpos, K_NOCRLF|K_NOSPIN|K_NUL);
+			if (gRIPUI.cursorMoved) // With the mouse
+			{
+				gTextAttrs = chooseEditColor();
+				currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
+			}
+		}
+		else
+			userInput = console.getkey(K_NOCRLF|K_NOSPIN|K_NUL);
+		userInput = cp437ToEditText(userInput);
 
 		// Replace the system's AreYouThere text line with a @JS to show the
 		// global SlyEdit_areYouThereProp property that has been set up
@@ -1377,8 +1503,7 @@ function doEditLoop()
 		{
 			returnCode = 1; // Aborted
 			continueOn = false;
-			console.crlf();
-			console.print("\x01n\x01h\x01r" + EDITOR_PROGRAM_NAME + ": Input timeout reached.");
+			displayInputTimeoutMsg();
 			continue;
 		}
 
@@ -1406,7 +1531,7 @@ function doEditLoop()
 				{
 					// Make sure the edit color attribute is set.
 					//console.print("\x01n" + gTextAttrs);
-					console.print(chooseEditColor());
+					applyEditColor(chooseEditColor());
 				}
 				break;
 			case SAVE_KEY:
@@ -1435,7 +1560,7 @@ function doEditLoop()
 			case GRAPHICS_CHAR_KEY:
 				var graphicChar = promptForGraphicsChar(curpos);
 				fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
-				console.gotoxy(curpos);
+				editorGotoXY(curpos);
 				if (graphicChar != null && typeof(graphicChar) === "string" && graphicChar.length > 0)
 				{
 					var retObject = doPrintableChar(graphicChar, curpos, currentWordLength);
@@ -1457,8 +1582,7 @@ function doEditLoop()
 					{
 						returnCode = 1; // Aborted
 						continueOn = false;
-						console.crlf();
-						console.print("\x01n\x01h\x01r" + EDITOR_PROGRAM_NAME + ": Input timeout reached.");
+						displayInputTimeoutMsg();
 						continue;
 					}
 				}
@@ -1476,7 +1600,7 @@ function doEditLoop()
 							// attribute.
 							gTextAttrs = chgColorRetobj.txtAttrs;
 							gEditLines[gEditLinesIndex].attrs[gTextLineIndex] = chgColorRetobj.txtAttrs;
-							console.print(gTextAttrs);
+							applyEditColor(gTextAttrs);
 							curpos.x = chgColorRetobj.x;
 							curpos.y = chgColorRetobj.y;
 							currentWordLength = chgColorRetobj.currentWordLength;
@@ -1485,7 +1609,7 @@ function doEditLoop()
 							if (gEditLinesIndex < gEditLines.length-1 || gTextLineIndex < gEditLines[gEditLinesIndex].screenLength()-1)
 							{
 								displayEditLines(curpos.y, gEditLinesIndex, gEditBottom, false, true);
-								console.gotoxy(curpos.x, curpos.y);
+								editorGotoXY(curpos.x, curpos.y);
 							}
 						}
 						else
@@ -1493,8 +1617,7 @@ function doEditLoop()
 							// User input timed out, so abort.
 							chgColorRetobj.returnCode = 1; // Aborted
 							continueOn = false;
-							console.crlf();
-							console.print("\x01n\x01h\x01r" + EDITOR_PROGRAM_NAME + ": Input timeout reached.");
+							displayInputTimeoutMsg();
 							continue;
 						}
 					}
@@ -1503,8 +1626,8 @@ function doEditLoop()
 						writeWithPause(1, console.screen_rows, "\x01n\x01y\x01hCan't change quote line colors\x01n", ERRORMSG_PAUSE_MS);
 						// Refresh the help line on the bottom of the screen
 						fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
-						console.gotoxy(curpos.x, curpos.y);
-						console.print(gTextAttrs);
+						editorGotoXY(curpos.x, curpos.y);
+						applyEditColor(gTextAttrs);
 					}
 				}
 				break;
@@ -1513,7 +1636,7 @@ function doEditLoop()
 			case KEY_LEFT:
 			case KEY_RIGHT:
 				currentWordLength = doMoveCursor(userInput, curpos);
-				console.print(chooseEditColor());
+				applyEditColor(chooseEditColor());
 				break;
 			case KEY_HOME:
 				if (gTextLineIndex > 0)
@@ -1522,10 +1645,10 @@ function doEditLoop()
 					gTextLineIndex = 0;
 					// For attribute code right-shifting, start at index (not index+1)
 					curpos.x = gEditLeft;
-					console.gotoxy(curpos);
+					editorGotoXY(curpos);
 					// Update the displayed text color.
 					gTextAttrs = chooseEditColor();
-					console.print(gTextAttrs);
+					applyEditColor(gTextAttrs);
 					// Update the current word length.
 					currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
 				}
@@ -1546,9 +1669,9 @@ function doEditLoop()
 						gTextLineIndex -= difference;
 					}
 					// Place the cursor where it should be, and update the displayed text color.
-					console.gotoxy(curpos);
+					editorGotoXY(curpos);
 					gTextAttrs = chooseEditColor();
-					console.print(gTextAttrs);
+					applyEditColor(gTextAttrs);
 
 					// Update the current word length.
 					currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
@@ -1564,7 +1687,7 @@ function doEditLoop()
 					curpos.y = backspRetObj.y;
 					currentWordLength = backspRetObj.currentWordLength;
 					// Make sure the edit color is correct
-					console.print(chooseEditColor());
+					applyEditColor(chooseEditColor());
 				}
 				break;
 			case KEY_DEL:
@@ -1577,7 +1700,7 @@ function doEditLoop()
 					curpos.y = delRetObj.y;
 					currentWordLength = delRetObj.currentWordLength;
 					// Make sure the edit color is correct
-					console.print(chooseEditColor());
+					applyEditColor(chooseEditColor());
 				}
 				break;
 			case KEY_ENTER:
@@ -1608,8 +1731,7 @@ function doEditLoop()
 									{
 										returnCode = 1; // Aborted
 										continueOn = false;
-										console.crlf();
-										console.print("\x01n\x01h\x01r" + EDITOR_PROGRAM_NAME + ": Input timeout reached.");
+										displayInputTimeoutMsg();
 										continue;
 									}
 								}
@@ -1639,7 +1761,7 @@ function doEditLoop()
 									               gInsertMode, gUseQuotes, gUserSettings.ctrlQQuote,
 									               gEditLinesIndex-(curpos.y-gEditTop), displayEditLines);
 								}
-								console.gotoxy(curpos);
+								editorGotoXY(curpos);
 								break;
 							case ENTER_ACTION_SHOW_HELP:
 								displayProgramInfoAndCommandList(false, gCanCrossPost, gConfigSettings.enableTextReplacements,
@@ -1649,7 +1771,7 @@ function doEditLoop()
 								fpRedrawScreen(gEditLeft, gEditRight, gEditTop, gEditBottom, gTextAttrs,
 								               gInsertMode, gUseQuotes, gUserSettings.ctrlQQuote,
 								               gEditLinesIndex-(curpos.y-gEditTop), displayEditLines);
-								console.gotoxy(curpos);
+								editorGotoXY(curpos);
 								break;
 							default:
 								break;
@@ -1657,7 +1779,7 @@ function doEditLoop()
 					}
 					// For attribute code right-shifting, start at index+1 if in the middle of the line or index at the beginning
 					// Make sure the edit color is correct
-					console.print(chooseEditColor());
+					applyEditColor(chooseEditColor());
 				}
 				break;
 				// Insert/overwrite mode toggle
@@ -1665,8 +1787,8 @@ function doEditLoop()
 			case TOGGLE_INSERT_KEY:
 				toggleInsertMode(null);
 				gTextAttrs = chooseEditColor();
-				console.print(gTextAttrs);
-				console.gotoxy(curpos);
+				applyEditColor(gTextAttrs);
+				editorGotoXY(curpos);
 				break;
 			case KEY_ESC:
 				// Do the ESC menu
@@ -1680,15 +1802,15 @@ function doEditLoop()
 				// where it should be.
 				if (continueOn)
 				{
-					console.print(chooseEditColor()); // Make sure the edit color is correct
-					console.gotoxy(curpos);
+					applyEditColor(chooseEditColor()); // Make sure the edit color is correct
+					editorGotoXY(curpos);
 				}
 				break;
 			case SEARCH_TEXT_KEY:
 				var searchRetObj = findText(curpos);
 				curpos.x = searchRetObj.x;
 				curpos.y = searchRetObj.y;
-				console.print(chooseEditColor()); // Make sure the edit color is correct
+				applyEditColor(chooseEditColor()); // Make sure the edit color is correct
 				break;
 			case SPELL_CHECK_KEY:
 				if (gConfigSettings.allowSpellCheck)
@@ -1697,7 +1819,7 @@ function doEditLoop()
 					curpos.x = spellCheckRetObj.x;
 					curpos.y = spellCheckRetObj.y;
 					currentWordLength = spellCheckRetObj.currentWordLength;
-					console.print(chooseEditColor()); // Make sure the edit color is correct
+					applyEditColor(chooseEditColor()); // Make sure the edit color is correct
 				}
 				break;
 			case IMPORT_FILE_KEY:
@@ -1710,7 +1832,7 @@ function doEditLoop()
 					currentWordLength = importRetObj.currentWordLength;
 					continueOn = !importRetObj.sendImmediately;
 					if (continueOn)
-						console.print(chooseEditColor()); // Make sure the edit color is correct
+						applyEditColor(chooseEditColor()); // Make sure the edit color is correct
 				}
 				break;
 			case EXPORT_TO_FILE_KEY:
@@ -1718,8 +1840,8 @@ function doEditLoop()
 				if (user.is_sysop)
 				{
 					exportToFile();
-					console.print(chooseEditColor()); // Make sure the edit color is correct
-					console.gotoxy(curpos);
+					applyEditColor(chooseEditColor()); // Make sure the edit color is correct
+					editorGotoXY(curpos);
 				}
 				break;
 			case DELETE_LINE_KEY:
@@ -1730,7 +1852,7 @@ function doEditLoop()
 				currentWordLength = delRetObj.currentWordLength;
 				// Make sure the edit color is correct
 				gTextAttrs = chooseEditColor();
-				console.print(gTextAttrs);
+				applyEditColor(gTextAttrs);
 				break;
 			case KEY_PAGEUP: // Move 1 page up in the message
 				// Calculate the index of the message line shown at the top
@@ -1750,13 +1872,13 @@ function doEditLoop()
 					// Refresh the edit area
 					displayEditLines(gEditTop, topEditIndex, gEditBottom, true, /*true*/false);
 					// Set the cursor to the last place on the last line.
-					gEditLinesIndex = topEditIndex + gEditHeight - 1;
+					gEditLinesIndex = Math.min(topEditIndex + gEditHeight, gEditLines.length) - 1;
 					gTextLineIndex = gEditLines[gEditLinesIndex].screenLength();
 					if ((gTextLineIndex > 0) && (gEditLines[gEditLinesIndex].length == gEditWidth))
 						--gTextLineIndex;
 					curpos.x = gEditLeft + gTextLineIndex;
-					curpos.y = gEditBottom;
-					console.gotoxy(curpos);
+					curpos.y = gEditTop + gEditLinesIndex - topEditIndex;
+					editorGotoXY(curpos);
 					// Update the current word length.
 					currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
 				}
@@ -1770,7 +1892,7 @@ function doEditLoop()
 						gTextLineIndex = 0;
 						curpos.x = gEditLeft;
 						curpos.y = gEditTop;
-						console.gotoxy(curpos);
+						editorGotoXY(curpos);
 
 						// Update the current word length.
 						currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
@@ -1779,7 +1901,7 @@ function doEditLoop()
 				// For attribute code right-shifting, start at index+1 if in the middle of the line or index at the beginning
 				// Make sure the edit color is correct
 				gTextAttrs = chooseEditColor();
-				console.print(gTextAttrs);
+				applyEditColor(gTextAttrs);
 				break;
 			case KEY_PAGEDN: // Move 1 page down in the message
 				// Calculate the index of the message line shown at the top
@@ -1808,7 +1930,7 @@ function doEditLoop()
 					gTextLineIndex = 0;
 					curpos.x = gEditLeft;
 					curpos.y = gEditTop;
-					console.gotoxy(curpos);
+					editorGotoXY(curpos);
 
 					// Update the current word length.
 					currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
@@ -1834,7 +1956,7 @@ function doEditLoop()
 							--gTextLineIndex;
 						curpos.x = gEditLeft + gTextLineIndex;
 						curpos.y += (gEditLinesIndex-oldEditLinesIndex);
-						console.gotoxy(curpos);
+						editorGotoXY(curpos);
 
 						// Update the current word length.
 						currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
@@ -1843,7 +1965,7 @@ function doEditLoop()
 				// For attribute code right-shifting, start at index+1 if in the middle of the line or index at the beginning
 				// Make sure the edit color is correct
 				gTextAttrs = chooseEditColor();
-				console.print(gTextAttrs);
+				applyEditColor(gTextAttrs);
 				break;
 			case CROSSPOST_KEY:
 				if (gCanCrossPost)
@@ -1857,50 +1979,28 @@ function doEditLoop()
 				var userSettingsRetObj = doUserSettings(curpos, true);
 				if (userSettingsRetObj.editTopRowChange != 0)
 					curpos.y += userSettingsRetObj.editTopRowChange;
-				// If the user changed their option for using Ctrl-Q as the quote hotkey,
-				// then change it
-				if (userSettingsRetObj.ctrlQQuoteOptChanged)
-				{
-					QUOTE_KEY = gUserSettings.ctrlQQuote ? CTRL_Q : CTRL_Y;
-					if (gUseQuotes)
-					{
-						// If the UI style is DCT, then refresh the key help line at
-						// the bottom of the screen; otherwise (Ice mode), refresh
-						// the edit area bottom border. These lines include the quote
-						// hotkey.
-						if (EDITOR_STYLE == "DCT")
-						{
-							// TODO: For optimal screen refreshing, update only the
-							// portion of the line showing the quote hotkey rather than
-							// re-drawing the entire line
-							fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
-						}
-						else
-						{
-							// The last 'true' parameter makes the function update only
-							// the quote character on the scren (don't re-draw the entire line).
-							fpDisplayTextAreaBottomBorder(gEditBottom+1, gUseQuotes, gEditLeft, gEditRight,
-							                              gInsertMode, gConfigSettings.allowColorSelection,
-							                              gUserSettings.ctrlQQuote, true);
-						}
-						console.gotoxy(curpos);
-					}
-				}
 				break;
 			case CHANGE_SUBJECT_KEY:
 				if (gCanChangeSubject)
 				{
-					console.attributes = "N";
-					console.gotoxy(gSubjPos.x, gSubjPos.y);
-					var subj = console.getstr(gSubjScreenLen, K_LINE|K_NOCRLF|K_NOSPIN|K_TRIM);
+					var subj = "";
+					if (EDITOR_STYLE == "RIP")
+						subj = inputSubject_RIPStyle(gMsgSubj);
+					else
+					{
+						console.attributes = "N";
+						console.gotoxy(gSubjPos.x, gSubjPos.y);
+						subj = console.getstr(gSubjScreenLen, K_LINE|K_NOCRLF|K_NOSPIN|K_TRIM);
+						subj = editTextToFileText(cp437ToEditText(subj));
+					}
 					if (subj.length > 0)
 						gMsgSubj = subj;
 					// Refresh the subject line on the screen with the proper colors etc.
-					fpRefreshSubjectOnScreen(gSubjPos.x, gSubjPos.y, gSubjScreenLen, gMsgSubj);
+					fpRefreshSubjectOnScreen(gSubjPos.x, gSubjPos.y, gSubjScreenLen, editTextToCP437(fileTextToEditText(gMsgSubj)));
 
 					// Restore the edit color and cursor position
-					console.print(chooseEditColor());
-					console.gotoxy(curpos);
+					applyEditColor(chooseEditColor());
+					editorGotoXY(curpos);
 				}
 				break;
 			default:
@@ -1952,8 +2052,8 @@ function doEditLoop()
 			fpDisplayTimeRemaining();
 			// Change back to the edit color and place the cursor back
 			// where it needs to be.
-			console.print(chooseEditColor());
-			console.gotoxy(curpos); // Place the cursor back where it needs to be
+			applyEditColor(chooseEditColor());
+			editorGotoXY(curpos); // Place the cursor back where it needs to be
 
 			initialTimeLeft = bbs.time_left;
 		}
@@ -1989,7 +2089,7 @@ function doEditLoop()
 					{
 						// Append a blank line and then append the tagline to the message
 						gEditLines.push(new TextLine());
-						var newLine = new TextLine(taglineRetObj.tagline);
+						var newLine = new TextLine(fileTextToEditText(taglineRetObj.tagline));
 						gEditLines.push(newLine);
 						reAdjustTextLines(gEditLines, gEditLines.length-1, gEditLines.length, gEditWidth, gConfigSettings.allowColorSelection, gJustEditingAFile); // gMsgAreaInfo.subBoardCode.length == 0
 					}
@@ -2037,7 +2137,7 @@ function doMoveCursor(pUserInputKey, pCurpos)
 			displayEditLines(gEditTop, gEditLinesIndex, gEditBottom, true, false);
 		else
 			--curpos.y;
-		console.gotoxy(curpos);
+		editorGotoXY(curpos);
 		return getWordLength(gEditLinesIndex, gTextLineIndex);
 	}
 	else if (pUserInputKey == KEY_DOWN)
@@ -2054,7 +2154,7 @@ function doMoveCursor(pUserInputKey, pCurpos)
 			displayEditLines(gEditTop, gEditLinesIndex - (gEditBottom - gEditTop), gEditBottom, true, false);
 		else
 			++curpos.y;
-		console.gotoxy(curpos);
+		editorGotoXY(curpos);
 		return getWordLength(gEditLinesIndex, gTextLineIndex);
 	}
 	else if (pUserInputKey == KEY_LEFT)
@@ -2062,7 +2162,7 @@ function doMoveCursor(pUserInputKey, pCurpos)
 		if (curpos.x > gEditLeft)
 		{
 			--curpos.x;
-			console.gotoxy(curpos);
+			editorGotoXY(curpos);
 			if (gTextLineIndex > 0)
 				--gTextLineIndex;
 		}
@@ -2075,7 +2175,7 @@ function doMoveCursor(pUserInputKey, pCurpos)
 			else
 				displayEditLines(gEditTop, gEditLinesIndex, gEditBottom, true, false);
 			gTextLineIndex = gEditLines[gEditLinesIndex].screenLength();
-			console.gotoxy(curpos);
+			editorGotoXY(curpos);
 		}
 		return getWordLength(gEditLinesIndex, gTextLineIndex);
 	}
@@ -2086,7 +2186,7 @@ function doMoveCursor(pUserInputKey, pCurpos)
 			if (gTextLineIndex < gEditLines[gEditLinesIndex].screenLength())
 			{
 				++curpos.x;
-				console.gotoxy(curpos);
+				editorGotoXY(curpos);
 				++gTextLineIndex;
 			}
 			else if (gEditLinesIndex < gEditLines.length - 1)
@@ -2098,7 +2198,7 @@ function doMoveCursor(pUserInputKey, pCurpos)
 				else
 					displayEditLines(gEditTop, gEditLinesIndex - (gEditBottom - gEditTop), gEditBottom, true, false);
 				gTextLineIndex = 0;
-				console.gotoxy(curpos);
+				editorGotoXY(curpos);
 			}
 		}
 		else if (gEditLinesIndex < gEditLines.length - 1)
@@ -2110,7 +2210,7 @@ function doMoveCursor(pUserInputKey, pCurpos)
 			else
 				displayEditLines(gEditTop, gEditLinesIndex - (gEditBottom - gEditTop), gEditBottom, true, false);
 			gTextLineIndex = 0;
-			console.gotoxy(curpos);
+			editorGotoXY(curpos);
 		}
 		return getWordLength(gEditLinesIndex, gTextLineIndex);
 	}
@@ -2163,9 +2263,12 @@ function doBackspace(pCurpos, pCurrentWordLength)
 			var textLineLength = gEditLines[gEditLinesIndex].screenLength();
 			if (textLineLength > 0)
 			{
-				var printMode = gUserConsoleSupportsUTF8 ? P_UTF8 : P_NONE;
-				console.print(BACKSPACE, printMode);
-				console.print(" ", printMode);
+				if (EDITOR_STYLE != "RIP")
+				{
+					var printMode = gUserConsoleSupportsUTF8 ? P_UTF8 : P_NONE;
+					console.print(BACKSPACE, printMode);
+					console.print(" ", printMode);
+				}
 				//console.print(BACKSPACE);
 				//console.print(" ");
 
@@ -2177,7 +2280,7 @@ function doBackspace(pCurpos, pCurrentWordLength)
 			}
 
 			--retObj.x;
-			console.gotoxy(retObj.x, retObj.y);
+			editorGotoXY(retObj.x, retObj.y);
 		}
 	}
 	else
@@ -2344,7 +2447,7 @@ function doBackspace(pCurpos, pCurrentWordLength)
 	}
 
 	// Make sure the cursor is placed where it should be.
-	console.gotoxy(retObj.x, retObj.y);
+	editorGotoXY(retObj.x, retObj.y);
 	return retObj;
 }
 
@@ -2462,7 +2565,7 @@ function doDeleteKey(pCurpos, pCurrentWordLength)
 	}
 
 	// Move the cursor where it should be.
-	console.gotoxy(retObj.x, retObj.y);
+	editorGotoXY(retObj.x, retObj.y);
 
 	return retObj;
 }
@@ -2636,7 +2739,8 @@ function doPrintableChar(pUserInput, pCurpos, pCurrentWordLength)
 			displayEditLines(retObj.y, gEditLinesIndex, retObj.y, false, true);
 		else
 		{
-			printStrConsideringUTF8(pUserInput, gPrintMode);
+			if (EDITOR_STYLE != "RIP")
+				printStrConsideringUTF8(pUserInput, gPrintMode);
 			placeCursorAtEnd = false; // Since we just output the character
 		}
 
@@ -2660,14 +2764,14 @@ function doPrintableChar(pUserInput, pCurpos, pCurrentWordLength)
 		gTextAttrs = afterTxtReplacementAttrs;
 		if (gTextAttrs.length == 0)
 			gTextAttrs = "\x01n";
-		console.print(gTextAttrs);
+		applyEditColor(gTextAttrs);
 	}
 	else
-		console.print(chooseEditColor());
+		applyEditColor(chooseEditColor());
 
 	// Make sure the cursor is placed where it should be.
 	if (placeCursorAtEnd)
-		console.gotoxy(retObj.x, retObj.y);
+		editorGotoXY(retObj.x, retObj.y);
 
 	return retObj;
 }
@@ -2767,14 +2871,15 @@ function handleSlashCommands(pCurpos, pCurrentWordLength)
 			retObj.continueOn = false;
 			return retObj;
 		}
-		console.print(chooseEditColor());
+		applyEditColor(chooseEditColor());
 		retObj.x = gEditLeft;
-		console.gotoxy(retObj.x, retObj.y);
-		printf("%" + lineLen + "s", "");
+		editorGotoXY(retObj.x, retObj.y);
+		if (EDITOR_STYLE != "RIP")
+			printf("%" + lineLen + "s", "");
 		gEditLines[gEditLinesIndex].text = "";
 		retObj.currentWordLength = 0;
 		gTextLineIndex = 0;
-		console.gotoxy(retObj.x, retObj.y);
+		editorGotoXY(retObj.x, retObj.y);
 		return retObj;
 	}
 
@@ -2789,10 +2894,11 @@ function blankLineAndResetCursor(pRetObj, pY, pNumChars)
 	gTextLineIndex = 0;
 	pRetObj.x = gEditLeft;
 	pRetObj.y = pY;
-	console.print(chooseEditColor());
-	console.gotoxy(pRetObj.x, pRetObj.y);
-	printf("%" + pNumChars + "s", "");
-	console.gotoxy(pRetObj.x, pRetObj.y);
+	applyEditColor(chooseEditColor());
+	editorGotoXY(pRetObj.x, pRetObj.y);
+	if (EDITOR_STYLE != "RIP")
+		printf("%" + pNumChars + "s", "");
+	editorGotoXY(pRetObj.x, pRetObj.y);
 }
 
 // Helper function for doEditLoop(): Performs the action for when the user
@@ -2895,7 +3001,7 @@ function doEnterKey(pCurpos, pCurrentWordLength)
 			if (gConfigSettings.allowColorSelection)
 			{
 				//console.print(getAllEditLineAttrs(gEditLinesIndex, gTextLineIndex));
-				console.print(txtReplaceObj.priorTxtAttrs);
+				applyEditColor(txtReplaceObj.priorTxtAttrs);
 			}
 		}
 	}
@@ -2928,7 +3034,7 @@ function doEnterKey(pCurpos, pCurrentWordLength)
 		gTextAttrs = afterTxtReplacementAttrs;
 		if (gTextAttrs.length == 0)
 			gTextAttrs = "\x01n";
-		console.print(gTextAttrs);
+		applyEditColor(gTextAttrs);
 	}
 
 	// Note: cursorHorizDiff is set if a word was replaced and the line was
@@ -2936,7 +3042,7 @@ function doEnterKey(pCurpos, pCurrentWordLength)
 	retObj.x += cursorHorizDiff;
 	gTextLineIndex += cursorHorizDiff;
 
-	console.gotoxy(retObj.x, retObj.y);
+	editorGotoXY(retObj.x, retObj.y);
 
 	return retObj;
 }
@@ -3235,19 +3341,21 @@ function doQuoteSelection(pCurpos, pCurrentWordLength, pQuoteKey)
 				var quoteWrapCfg = getEditorQuoteWrapCfgFromSCFG();
 				if (quoteWrapCfg.quoteWrapEnabled && quoteWrapCfg.quoteWrapCols > 0)
 					maxQuoteLineLength = quoteWrapCfg.quoteWrapCols;
+				if (EDITOR_STYLE == "RIP" && maxQuoteLineLength > gEditWidth - 1)
+					maxQuoteLineLength = gEditWidth - 1;
 				gQuoteLines = wrapTextLinesForQuoting(gQuoteLines, gQuotePrefix, gUserSettings.indentQuoteLinesWithInitials, gUserSettings.trimSpacesFromQuoteLines, maxQuoteLineLength, gUserSettings.joinQuoteLinesWhenWrapping);
 			}
 			else if (gUserSettings.useQuoteLineInitials)
 			{
 				var maxQuoteLineWidth = maxQuoteLineLength - gQuotePrefix.length;
 				for (var i = 0; i < gQuoteLines.length; ++i)
-					gQuoteLines[i] = quote_msg(gQuoteLines[i], maxQuoteLineWidth, gQuotePrefix);
+					gQuoteLines[i] = quoteEditText(gQuoteLines[i], maxQuoteLineWidth, gQuotePrefix);
 			}
 			else
 			{
 				// Quote with the default quote prefix (no initials)
 				for (var i = 0; i < gQuoteLines.length; ++i)
-					gQuoteLines[i] = quote_msg(gQuoteLines[i], maxQuoteLineLength);
+					gQuoteLines[i] = quoteEditText(gQuoteLines[i], maxQuoteLineLength);
 			}
 		}
 	}
@@ -3257,6 +3365,54 @@ function doQuoteSelection(pCurpos, pCurrentWordLength, pQuoteKey)
 		x: pCurpos.x,
 		y: pCurpos.y
 	};
+
+	if (EDITOR_STYLE == "RIP")
+	{
+		// The quote lines can be too long if they aren't being wrapped
+		useWideRIPLayoutIfNeeded(gQuoteLines);
+		var ripInsertedLines = false;
+		var ripQuoteLinesHaveAttrs = false;
+		var ripLastNewLineIdx = -1;
+		var insertQuoteLine = function(pQuoteLineIdx) {
+			gQuoteLinesIndex = pQuoteLineIdx;
+			var insertRetObj = insertLineIntoMsg(gEditLinesIndex, getQuoteTextLine(pQuoteLineIdx, gEditWidth), true, true);
+			ripLastNewLineIdx = gEditLinesIndex;
+			ripInsertedLines = true;
+			if (insertRetObj.hasAttrs)
+				ripQuoteLinesHaveAttrs = true;
+			// If the line was inserted below the current one, then the cursor
+			// needs to go down 2 lines, to the line after the quote line.
+			var numLinesDown = 1;
+			retObj.currentWordLength = 0;
+			if (insertRetObj.insertedBelow)
+			{
+				numLinesDown = 2;
+				curpos.x = gEditLeft;
+				gTextLineIndex = 0;
+				retObj.currentWordLength = getWordLength(gEditLinesIndex, gTextLineIndex);
+			}
+			gEditLinesIndex += numLinesDown;
+			curpos.y += numLinesDown; // This is corrected if it's too low
+		};
+		var hasOldIdx = (typeof(doQuoteSelection.selectedQuoteLineIdx) !== "undefined" && typeof(doQuoteSelection.topQuoteLineIdx) !== "undefined");
+		var quoteWinRetObj = doQuoteSelection_RIPStyle(curpos, retObj, pQuoteKey, insertQuoteLine,
+		                                               hasOldIdx ? doQuoteSelection.selectedQuoteLineIdx : 0,
+		                                               hasOldIdx ? doQuoteSelection.topQuoteLineIdx : -1);
+		doQuoteSelection.selectedQuoteLineIdx = quoteWinRetObj.selectedIdx;
+		doQuoteSelection.topQuoteLineIdx = quoteWinRetObj.topIdx;
+		// As below, don't let the color of the quote lines apply to what the user writes
+		if (ripQuoteLinesHaveAttrs)
+		{
+			gEditLines[ripLastNewLineIdx].text += "\x01n";
+			gEditLines[ripLastNewLineIdx].attrs[editTextScreenLen(gEditLines[ripLastNewLineIdx].text)] = "\x01n";
+		}
+		if (ripInsertedLines)
+			gTextAttrs = "\x01n";
+		gUserHasOpenedQuoteWindow = true;
+		retObj.x = curpos.x;
+		retObj.y = curpos.y;
+		return retObj;
+	}
 
 	// Make the quote window's height about 42% of the edit area.
 	const quoteWinHeight = Math.floor(gEditHeight * 0.42) + 1;
@@ -3354,7 +3510,7 @@ function doQuoteSelection(pCurpos, pCurrentWordLength, pQuoteKey)
 	if (quoteLinesHaveAttrs && lastEditLineIndexWithNewQuoteLine > -1)
 	{
 		gEditLines[lastEditLineIndexWithNewQuoteLine].text += "\x01n";
-		var quoteLineLen = console.strlen(gEditLines[lastEditLineIndexWithNewQuoteLine].text);
+		var quoteLineLen = editTextScreenLen(gEditLines[lastEditLineIndexWithNewQuoteLine].text);
 		gEditLines[lastEditLineIndexWithNewQuoteLine].attrs[quoteLineLen] = "\x01n";
 	}
 
@@ -3372,15 +3528,15 @@ function doQuoteSelection(pCurpos, pCurrentWordLength, pQuoteKey)
 	                              gInsertMode, gConfigSettings.allowColorSelection, gUserSettings.ctrlQQuote);
 
 	// Make sure the color is correct for editing.
-	console.print(chooseEditColor());
+	applyEditColor(chooseEditColor());
 	// Put the cursor where it should be.
-	console.gotoxy(curpos);
+	editorGotoXY(curpos);
 
 	// Ensure we're using the correct text color
 	if (insertedQuoteLines)
 	{
 		gTextAttrs = "\x01n";
-		console.print(gTextAttrs);
+		applyEditColor(gTextAttrs);
 		// It might be good to ensure the next (non-quote) edit line starts with a normal attribute, but
 		// the edit line is undefined at this point, and doesn't really need to, since SlyEdit will prepend
 		// quote blocks with a normal attribute when saving anyway.
@@ -3435,7 +3591,7 @@ function createQuoteLineMenu(pQuoteTopScreenRow, pQuoteKey)
 		if (pQuoteLineIdx >= 0 && pQuoteLineIdx < gQuoteLines.length)
 		{
 			// Note: this refers to the quote line menu object (DDLightbarMenu)
-			menuItemObj.text = getQuoteTextLine(pQuoteLineIdx, this.size.width);
+			menuItemObj.text = editTextToFileText(getQuoteTextLine(pQuoteLineIdx, this.size.width));
 			menuItemObj.retval = pQuoteLineIdx;
 			menuItemObj.textIsUTF8 = !str_is_ascii(menuItemObj.text);
 		}
@@ -3446,6 +3602,25 @@ function createQuoteLineMenu(pQuoteTopScreenRow, pQuoteKey)
 	quoteLineMenu.SetSelectedItemIdx(gQuoteLinesIndex == 0 ? 0 : gQuoteLinesIndex+1);
 
 	return quoteLineMenu;
+}
+
+// Adds a quote prefix to a line of text that might have Unicode characters
+//
+// Parameters:
+//  pText: The text
+//  pMaxWidth: The maximum length, including the prefix
+//  pPrefix: Optional - The quote prefix
+//
+// Return value: The text with the prefix
+function quoteEditText(pText, pMaxWidth, pPrefix)
+{
+	if (!gUserConsoleSupportsUTF8)
+		return (typeof(pPrefix) === "string" ? quote_msg(pText, pMaxWidth, pPrefix) : quote_msg(pText, pMaxWidth));
+	// The prefix could have characters that aren't ASCII too (from the author's initials)
+	var prefix = (typeof(pPrefix) === "string" ? pPrefix : " > ");
+	return callWithEditText(prefix + pText, function(pText8Bit) {
+		return quote_msg(pText8Bit.substr(prefix.length), pMaxWidth, pText8Bit.substr(0, prefix.length));
+	});
 }
 
 // This function returns a line of text from gQuoteLines, with "> "
@@ -3467,7 +3642,7 @@ function getQuoteTextLine(pIndex, pMaxWidth)
 		{
 			// Note: substrWithAttrCodes() is defined in dd_lightbar_menu.js
 			if ((gQuoteLines[pIndex] != null) && (gQuoteLines[pIndex].length > 0))
-				textLine = substrWithAttrCodes(gQuoteLines[pIndex], 0, pMaxWidth-1);
+				textLine = editTextSubstrWithAttrs(gQuoteLines[pIndex], 0, pMaxWidth-1);
 		}
 		else
 		{
@@ -3509,8 +3684,11 @@ function doDeleteLine(pCurpos)
 		gEditLines.splice(gEditLinesIndex, 1, new TextLine());
 		// Refresh (clear) the line on the screen
 		displayEditLines(pCurpos.y, gEditLinesIndex, pCurpos.y, true, true);
-		console.gotoxy(gEditLeft, pCurpos.y);
-		printf(gFormatStr, "");
+		if (EDITOR_STYLE != "RIP")
+		{
+			console.gotoxy(gEditLeft, pCurpos.y);
+			printf(gFormatStr, "");
+		}
 	}
 	else
 	{
@@ -3555,7 +3733,7 @@ function doDeleteLine(pCurpos)
 	// correct in retObj, and place the cursor where it's supposed to be.
 	gTextLineIndex = 0;
 	retObj.x = gEditLeft;
-	console.gotoxy(retObj.x, retObj.y);
+	editorGotoXY(retObj.x, retObj.y);
 
 	return retObj;
 }
@@ -3573,7 +3751,7 @@ function toggleInsertMode(pCurpos)
 	gInsertMode = inInsertMode() ? "OVR" : "INS";
 	fpUpdateInsertModeOnScreen(gEditRight, gEditBottom, gInsertMode);
 	if ((pCurpos != null) && (typeof(pCurpos) != "undefined"))
-		console.gotoxy(pCurpos);
+		editorGotoXY(pCurpos);
 }
 
 // Displays the contents of the gEditLines array, starting at a given
@@ -3597,6 +3775,10 @@ function toggleInsertMode(pCurpos)
 function displayEditLines(pStartScreenRow, pArrayIndex, pEndScreenRow, pClearRemainingScreenRows,
                           pIgnoreEditAreaBuffer)
 {
+	// In RIP mode, the message is displayed when getting a key from the user.
+	if (EDITOR_STYLE == "RIP")
+		return;
+
 	// Make sure the array has lines in it, the given array index is valid, and
 	// that the given line # is valid.  If not, then just return.
 	if (gEditLines.length == 0 || pArrayIndex < 0 || pStartScreenRow < 1 || pStartScreenRow > gEditBottom)
@@ -3619,23 +3801,26 @@ function displayEditLines(pStartScreenRow, pArrayIndex, pEndScreenRow, pClearRem
 		{
 			var lineIsQuoteLine = isQuoteLine(gEditLines, arrayIndex);
 			// Make sure the text line doesn't exceed the edit width (unlikely)
-			if (console.strlen(textLine) > gEditWidth)
+			if (editTextScreenLen(textLine) > gEditWidth)
 				textLine = shortenStrWithAttrCodes(textLine, gEditWidth, true);
 			// If the line is a quote line, then apply the quote line color (and strip other
 			// attribute codes from the line)
 			if (lineIsQuoteLine)
-				textLine = "\x01n" + gQuoteLineColor + strip_ctrl(textLine);
+				textLine = "\x01n" + gQuoteLineColor + stripCtrlFromEditText(textLine);
 			// If this line is not a quote line but the last line was, include a normal attribute at the
 			// beginning to remove the quote line color.
 			else if (arrayIndex > 0 && isQuoteLine(gEditLines, arrayIndex-1))
 				textLine = "\x01n" + textLine;
 			console.gotoxy(gEditLeft, screenLine);
-			// TODO: For some reason, neither the end line print() function nor printStrConsideringUTF8()
-			// are able to correctly print UTF-8 characters for quote lines. So for quote lines, print
-			// using console.print() with a mode bit if needed.  We strip color from quote lines, so
-			// this should be fine.
+			// We strip color from quote lines, so printing those with console.print() is fine.  For
+			// UTF-8 terminals, the text is Unicode, which console.print() doesn't support.
 			if (lineIsQuoteLine)
-				console.print(textLine, gPrintMode);
+			{
+				if (gUserConsoleSupportsUTF8)
+					printStrConsideringUTF8(textLine, gPrintMode);
+				else
+					console.print(textLine, gPrintMode);
+			}
 			else
 			{
 				gEditLines[arrayIndex].print(true, gEditWidth, true);
@@ -3707,6 +3892,10 @@ function displayEditLines(pStartScreenRow, pArrayIndex, pEndScreenRow, pClearRem
 //                         By default, gEditAreaBuffer is always checked.
 function clearMsgAreaToBottom(pStartLine, pIgnoreEditAreaBuffer)
 {
+	// In RIP mode, the message is displayed when getting a key from the user.
+	if (EDITOR_STYLE == "RIP")
+		return;
+
 	for (var screenLine = pStartLine; screenLine <= gEditBottom; ++screenLine)
 	{
 		// Note: gEditAreaBuffer is also used in displayEditLines().
@@ -3743,6 +3932,10 @@ function messageIsEmpty()
 //                    up to the specified width will be cleared.  Defaults to false.
 function displayMessageRectangle(pX, pY, pWidth, pHeight, pEditLinesIndex, pClearExtraWidth)
 {
+	// In RIP mode, the message is displayed when getting a key from the user.
+	if (EDITOR_STYLE == "RIP")
+		return;
+
 	// If any of the parameters are out of bounds, then just return without
 	// doing anything.
 	if ((pX < gEditLeft) || (pY < gEditTop) || (pWidth < 0) || (pHeight < 0) || (pEditLinesIndex < 0))
@@ -3888,7 +4081,7 @@ function doESCMenu(pCurpos, pCurrentWordLength)
 			if (user.is_sysop)
 			{
 				exportToFile();
-				console.gotoxy(returnObj.x, returnObj.y);
+				editorGotoXY(returnObj.x, returnObj.y);
 			}
 			break;
 		case ESC_MENU_FIND_TEXT:
@@ -3897,7 +4090,7 @@ function doESCMenu(pCurpos, pCurrentWordLength)
 			returnObj.y = retval.y;
 			break;
 		case ESC_MENU_HELP_COMMAND_LIST:
-			displayCommandList(true, true, true, gCanCrossPost,
+			displayCommandList(true, true, gCanCrossPost,
 			                   gConfigSettings.enableTextReplacements, gConfigSettings.allowUserSettings,
 			                   gConfigSettings.allowSpellCheck, gConfigSettings.allowColorSelection, gCanChangeSubject);
 			clearEditAreaBuffer();
@@ -3908,7 +4101,7 @@ function doESCMenu(pCurpos, pCurrentWordLength)
 		case ESC_MENU_HELP_GRAPHIC_CHAR:
 			var graphicChar = promptForGraphicsChar(pCurpos);
 			fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
-			console.gotoxy(pCurpos);
+			editorGotoXY(pCurpos);
 			if (graphicChar != null && typeof(graphicChar) === "string" && graphicChar.length > 0)
 			{
 				var retObject = doPrintableChar(graphicChar, pCurpos, pCurrentWordLength);
@@ -3964,10 +4157,17 @@ function doESCMenu(pCurpos, pCurrentWordLength)
 				               gEditLinesIndex-(returnObj.y-gEditTop), displayEditLines);
 			}
 			break;
+		case ESC_MENU_UPLOAD_MESSAGE:
+			if (letUserUploadMessageFile(pCurpos))
+			{
+				returnObj.returnCode = 0;
+				returnObj.continueOn = false;
+			}
+			break;
 	}
 
 	// Make sure the edit color attribute is set back.
-	console.print(chooseEditColor());
+	applyEditColor(chooseEditColor());
 
 	return returnObj;
 }
@@ -3979,6 +4179,12 @@ function doESCMenu(pCurpos, pCurrentWordLength)
 //  pCurpos: The current cursor position (with x and y properties)
 function displayProgramInfoBox(pCurpos)
 {
+	if (EDITOR_STYLE == "RIP")
+	{
+		displayProgramInfoBox_RIPStyle();
+		return;
+	}
+
 	var boxWidth = 47;
 	var boxHeight = 12;
 	var boxTopLeftX = Math.floor(console.screen_columns / 2) - Math.floor(boxWidth/2);
@@ -4185,13 +4391,7 @@ function importFile(pCurpos)
 	var continueOn = true;
 	while (continueOn)
 	{
-		// Go to the last row on the screen and prompt the user for a filename
-		var promptText = "\x01n\x01cFile:\x01h";
-		var promptTextLen = console.strlen(promptText);
-		console.gotoxy(1, console.screen_rows);
-		console.cleartoeol("\x01n");
-		console.print(promptText);
-		var filename = console.getstr(console.screen_columns-promptTextLen-1, K_NOCRLF);
+		var filename = promptForFilename("Import a file");
 		continueOn = (filename != "");
 		if (continueOn)
 		{
@@ -4206,12 +4406,13 @@ function importFile(pCurpos)
 					//promptYesNo(pQuestion, pDefaultYes, pBoxTitle, pIceRefreshForBothAnswers, pAlwaysEraseBox)
 					retObj.sendImmediately = promptYesNo("Send immediately", true, "Send", true, true);
 					var fileLine = "";
+					var importFileIsCP437 = fileIsCP437(inFile.name);
 					if (retObj.sendImmediately)
 					{
 						while (!inFile.eof)
 						{
 							// Read the next line from the file
-							fileLine = inFile.readln(2048);
+							fileLine = fileTextToEditText(inFile.readln(2048), importFileIsCP437);
 							// fileLine should be a string, but I've seen some cases
 							// where for some reason it isn't.  If it's not a string,
 							// then continue onto the next line.
@@ -4228,7 +4429,7 @@ function importFile(pCurpos)
 						const maxLineLength = gEditWidth - 1; // Don't insert lines longer than this
 						while (!inFile.eof)
 						{
-							fileLine = inFile.readln(1024);
+							fileLine = fileTextToEditText(inFile.readln(1024), importFileIsCP437);
 							// fileLine should always be a string, but there seem to be
 							// situations where it isn't.  So if it's a string, we can
 							// insert text into gEditLines as normal.  If it's not a
@@ -4325,9 +4526,29 @@ function importFile(pCurpos)
 	}
 
 	// Make sure the cursor is where it's supposed to be.
-	console.gotoxy(retObj.x, retObj.y);
+	editorGotoXY(retObj.x, retObj.y);
 
 	return retObj;
+}
+
+// Prompts the user for a filename, for importFile() and exportToFile().
+//
+// Parameters:
+//  pTitle: The title for the prompt window in RIP mode
+//
+// Return value: The filename the user entered, or a blank string if none
+function promptForFilename(pTitle)
+{
+	if (EDITOR_STYLE == "RIP")
+		return inputFilename_RIPStyle(pTitle);
+
+	// Go to the last row on the screen and prompt the user for a filename
+	var promptText = "\x01n\x01cFile:\x01h";
+	var promptTextLen = console.strlen(promptText);
+	console.gotoxy(1, console.screen_rows);
+	console.cleartoeol("\x01n");
+	console.print(promptText);
+	return console.getstr(console.screen_columns-promptTextLen-1, K_NOCRLF);
 }
 
 // This function lets sysops export (save) the current message to
@@ -4338,13 +4559,7 @@ function exportToFile()
    if (!user.is_sysop)
       return;
 
-   // Go to the last row on the screen and prompt the user for a filename
-   var promptText = "\x01n\x01cFile:\x01h";
-   var promptTextLen = console.strlen(promptText);
-   console.gotoxy(1, console.screen_rows);
-   console.cleartoeol("\x01n");
-   console.print(promptText);
-   var filename = console.getstr(console.screen_columns-promptTextLen-1, K_NOCRLF);
+   var filename = promptForFilename("Export to a file");
    if (filename != "")
    {
       var outFile = new File(filename);
@@ -4355,9 +4570,9 @@ function exportToFile()
          {
             // Use writeln to write all lines with CRLF except the last line.
             if (i < lastLineIndex)
-               outFile.writeln(gEditLines[i].text);
+               outFile.writeln(editTextToFileText(gEditLines[i].text));
             else
-               outFile.write(gEditLines[i].text);
+               outFile.write(editTextToFileText(gEditLines[i].text));
          }
          outFile.close();
          writeWithPause(1, console.screen_rows, "\x01m\x01hMessage exported.", ERRORMSG_PAUSE_MS);
@@ -4397,13 +4612,24 @@ function findText(pCurpos)
 	if (typeof(findText.searchStartIndex) == "undefined")
 		findText.searchStartIndex = 0;
 
-	// Go to the last row on the screen and prompt the user for text to find
-	var promptText = "\x01n\x01cText:\x01h";
-	var promptTextLen = console.strlen(promptText);
-	console.gotoxy(1, console.screen_rows);
-	console.cleartoeol("\x01n");
-	console.print(promptText);
-	var searchText = console.getstr(console.screen_columns-promptTextLen-1, K_NOCRLF);
+	var searchText = "";
+	if (EDITOR_STYLE == "RIP")
+	{
+		searchText = inputSearchText_RIPStyle(findText.lastSearchText);
+		// If the user canceled it, keep the search text for next time
+		if (searchText.length == 0)
+			return retObj;
+	}
+	else
+	{
+		// Go to the last row on the screen and prompt the user for text to find
+		var promptText = "\x01n\x01cText:\x01h";
+		var promptTextLen = console.strlen(promptText);
+		console.gotoxy(1, console.screen_rows);
+		console.cleartoeol("\x01n");
+		console.print(promptText);
+		searchText = cp437ToEditText(console.getstr(console.screen_columns-promptTextLen-1, K_NOCRLF));
+	}
 
 	// If the user's search is text is different from last time, then set the
 	// starting gEditLines index to 0.  Also, update the last search text.
@@ -4469,12 +4695,22 @@ function findText(pCurpos)
 				// Highlight the found text on the line by briefly displaying it in a
 				// different color.
 				var highlightText = gEditLines[i].text.substr(textIndex, searchText.length);
-				console.gotoxy(retObj.x, retObj.y);
-				console.print("\x01n\x01k\x01" + "4" + highlightText);
-				mswait(TEXT_SEARCH_PAUSE_MS);
-				console.gotoxy(retObj.x, retObj.y);
-				//console.print(gTextAttrs + highlightText);
-				console.print(chooseEditColor() + highlightText);
+				if (EDITOR_STYLE == "RIP")
+				{
+					syncRIPScreen(retObj, { line: i, col: textIndex, len: highlightText.length });
+					mswait(TEXT_SEARCH_PAUSE_MS);
+				}
+				else
+				{
+					console.gotoxy(retObj.x, retObj.y);
+					// console.print() doesn't support Unicode text
+					var printFoundText = (gUserConsoleSupportsUTF8 ? printStrConsideringUTF8 : function(pText) { console.print(pText); });
+					printFoundText("\x01n\x01k\x01" + "4" + highlightText, gPrintMode);
+					mswait(TEXT_SEARCH_PAUSE_MS);
+					console.gotoxy(retObj.x, retObj.y);
+					//console.print(gTextAttrs + highlightText);
+					printFoundText(chooseEditColor() + highlightText, gPrintMode);
+				}
 
 				// The next time the user searches with the same text, we'll want
 				// to start searching at the next line.  Wrap around if necessary.
@@ -4490,10 +4726,7 @@ function findText(pCurpos)
 		// is reset to 0.
 		if (!textFound)
 		{
-			console.gotoxy(1, console.screen_rows);
-			console.cleartoeol("\x01n");
-			console.print("\x01y\x01hThe text wasn't found!");
-			mswait(ERRORMSG_PAUSE_MS);
+			writeWithPause(1, console.screen_rows, "\x01y\x01hThe text wasn't found!", ERRORMSG_PAUSE_MS);
 
 			findText.searchStartIndex = 0;
 		}
@@ -4503,7 +4736,7 @@ function findText(pCurpos)
 	fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
 
 	// Make sure the cursor is positioned where it should be.
-	console.gotoxy(retObj.x, retObj.y);
+	editorGotoXY(retObj.x, retObj.y);
 
 	return retObj;
 }
@@ -4535,7 +4768,7 @@ function doSpellCheck(pCurpos, pConfirmSpellcheck)
 		// Confirm if the user wants to do spellcheck
 		if (!promptYesNo("Run spell check", true, "Spell check", false, true))
 		{
-			console.gotoxy(pCurpos.x, pCurpos.y);
+			editorGotoXY(pCurpos.x, pCurpos.y);
 			return retObj;
 		}
 	}
@@ -4553,17 +4786,20 @@ function doSpellCheck(pCurpos, pConfirmSpellcheck)
 		writeWithPause(1, console.screen_rows, "\x01y\x01hThere are no dictionaries configured!\x01n", ERRORMSG_PAUSE_MS);
 		// Refresh the help line on the bottom of the screen
 		fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
-		console.gotoxy(pCurpos.x, pCurpos.y);
+		editorGotoXY(pCurpos.x, pCurpos.y);
 		return retObj;
 	}
 
 	// Load the dictionary file(s)
-	console.gotoxy(1, console.screen_rows);
-	console.cleartoeol("\x01n");
-	if (dictFilenames.length > 1)
-		console.print("Reading dictionaries...");
+	var readingMsg = (dictFilenames.length > 1 ? "Reading dictionaries..." : "Reading dictionary...");
+	if (EDITOR_STYLE == "RIP")
+		showRIPStatus(readingMsg);
 	else
-		console.print("Reading dictionary...");
+	{
+		console.gotoxy(1, console.screen_rows);
+		console.cleartoeol("\x01n");
+		console.print(readingMsg);
+	}
 	var dictionaries = [];
 	for (var i = 0; i < dictFilenames.length; ++i)
 	{
@@ -4578,13 +4814,18 @@ function doSpellCheck(pCurpos, pConfirmSpellcheck)
 		writeWithPause(1, console.screen_rows, "\x01y\x01hUnable to load the dictionary file(s)!\x01n", ERRORMSG_PAUSE_MS);
 		// Refresh the help line on the bottom of the screen
 		fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
-		console.gotoxy(pCurpos.x, pCurpos.y);
+		editorGotoXY(pCurpos.x, pCurpos.y);
 		return retObj;
 	}
 
 	// Write "Spell check in progress" in place of the "Reading dictionary..." text
-	console.gotoxy(1, console.screen_rows);
-	console.print("Spell check in progress");
+	if (EDITOR_STYLE == "RIP")
+		showRIPStatus("Spell check in progress");
+	else
+	{
+		console.gotoxy(1, console.screen_rows);
+		console.print("Spell check in progress");
+	}
 
 	// Look at all the words in the message and check to see if they're valid
 	// words.  If not, then let the user correct them.
@@ -4639,7 +4880,9 @@ function doSpellCheck(pCurpos, pConfirmSpellcheck)
 			var nonQuoteBlockText = "";
 			for (var lineIdx = nonQuoteBlockIdxes[i].start; lineIdx < nonQuoteBlockIdxes[i].end; ++lineIdx)
 				nonQuoteBlockText += gEditLines[lineIdx].text + "\n";
-			var textLines = lfexpand(word_wrap(nonQuoteBlockText, console.screen_columns-1, null, false)).split("\r\n");
+			var textLines = callWithEditText(nonQuoteBlockText, function(pText) {
+				return lfexpand(word_wrap(pText, gEditWidth-1, null, false));
+			}).split("\r\n");
 			textLines.pop(); // Remove the last empty line which was added due to the split as done above
 			var numLinesDiff = textLines.length - (nonQuoteBlockIdxes[i].end-nonQuoteBlockIdxes[i].start);
 			// If lines were added, then splice in text lines into gEditLines where
@@ -4657,6 +4900,8 @@ function doSpellCheck(pCurpos, pConfirmSpellcheck)
 				gEditLines[lineIdx].setText(textLines[wrappedLineIdx++]);
 		}
 	}
+	if (EDITOR_STYLE == "RIP")
+		showRIPStatus("");
 	// Scroll to the end of the message and put the cursor at the end of the last
 	// line on the screen.  Also, ensure all the message tracking variables are
 	// updated properly.
@@ -4676,7 +4921,7 @@ function doSpellCheck(pCurpos, pConfirmSpellcheck)
 	fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote);
 
 	// Make sure the cursor is positioned where it should be.
-	console.gotoxy(retObj.x, retObj.y);
+	editorGotoXY(retObj.x, retObj.y);
 
 	return retObj;
 }
@@ -4782,14 +5027,25 @@ function spellCheckWordInLine(pDictionaries, pEditLineIdx, pWordArray, pWordIdx,
 				// different color.
 				var highlightText = gEditLines[pEditLineIdx].text.substr(wordIdxInLine, currentWord.length);
 				//console.gotoxy(retObj.x, retObj.y); // Updated line position
-				console.gotoxy(oldLineX, retObj.y);   // Old line position
-				console.print("\x01n\x01k\x014");
-				printStrConsideringUTF8(highlightText, gPrintMode);
-				mswait(SPELL_CHECK_PAUSE_MS);
-				//console.gotoxy(retObj.x, retObj.y); // Updated line position
-				console.gotoxy(oldLineX, retObj.y);   // Old line position
-				printStrConsideringUTF8(gEditLines[pEditLineIdx].substr(true, wordIdxInLine, currentWord.length), gPrintMode);
-				retObj.x = wordIdxInLine + console.strlen(pWordArray[pWordIdx], textMode) + 1;
+				if (EDITOR_STYLE == "RIP")
+				{
+					// The word stays highlighted while the user corrects it
+					syncRIPScreen({ x: retObj.x, y: retObj.y }, { line: pEditLineIdx, col: wordIdxInLine, len: currentWord.length });
+				}
+				else
+				{
+					console.gotoxy(oldLineX, retObj.y);   // Old line position
+					console.print("\x01n\x01k\x014");
+					printStrConsideringUTF8(highlightText, gPrintMode);
+					mswait(SPELL_CHECK_PAUSE_MS);
+					//console.gotoxy(retObj.x, retObj.y); // Updated line position
+					console.gotoxy(oldLineX, retObj.y);   // Old line position
+					printStrConsideringUTF8(gEditLines[pEditLineIdx].substr(true, wordIdxInLine, currentWord.length), gPrintMode);
+				}
+				if (gUserConsoleSupportsUTF8)
+					retObj.x = wordIdxInLine + editTextScreenLen(pWordArray[pWordIdx]) + 1;
+				else
+					retObj.x = wordIdxInLine + console.strlen(pWordArray[pWordIdx], textMode) + 1;
 				// Prompt the user for a corrected word.  If they enter
 				// a new word, then fix it in the text line.
 				var wordCorrectRetObj = inputWordCorrection(currentWord, { x: retObj.x, y: retObj.y }, pEditLineIdx);
@@ -4873,7 +5129,7 @@ function getStrOfWordChars()
 	var additionalASCIIVals = [129,154,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,147,148,149,150,151,152,153,160,161,162,163,164,165,225];
 	for (var i = 0; i < additionalASCIIVals.length; ++i)
 		validChars += ascii(additionalASCIIVals[i]);
-	return validChars;
+	return cp437ToEditText(validChars);
 }
 // Helper for doSpellCheck(): Displays a text area on the screen with a misspelled
 // word in the title of the box and a text input to correct it
@@ -4894,10 +5150,10 @@ function inputWordCorrection(pMisspelledWord, pCurpos, pEditLineIdx)
 		aborted: false
 	};
 
-	var originalCurpos = pCurpos;
+	if (EDITOR_STYLE == "RIP")
+		return inputWordCorrection_RIPStyle(pMisspelledWord, pCurpos.y);
 
-	// If K_UTF8 exists, then SlyEdit supports UTF-8 strings
-	var textMode = (g_K_UTF8Exists && gUserConsoleSupportsUTF8 ? P_UTF8 : P_NONE);
+	var originalCurpos = pCurpos;
 
 	// Create and display a text area with the misspelled word as the title
 	// and get user input for the corrected word
@@ -4910,7 +5166,7 @@ function inputWordCorrection(pMisspelledWord, pCurpos, pEditLineIdx)
 
 	// Draw the top border of the input box
 	var borderLine = "\x01n\x01g" + CP437_BOX_DRAWINGS_UPPER_LEFT_SINGLE + CP437_BOX_DRAWINGS_LIGHT_VERTICAL_AND_LEFT;
-	borderLine += "\x01b\x01h" + pMisspelledWord.substr(0, txtBoxWidth-4);
+	borderLine += "\x01b\x01h" + editTextToCP437(pMisspelledWord.substr(0, txtBoxWidth-4));
 	borderLine += "\x01n\x01g" + CP437_BOX_DRAWINGS_LIGHT_LEFT_T;
 	var remainingWidth = txtBoxWidth - console.strlen(borderLine) - 1;
 	for (var i = 0; i < remainingWidth; ++i)
@@ -4966,9 +5222,9 @@ function inputWordCorrection(pMisspelledWord, pCurpos, pEditLineIdx)
 			default:
 				// Append the character to the new word if the word is less than
 				// the maximum input length
-				if ((console.strlen(retObj.newWord, textMode) < maxInputLen) && isPrintableChar(userInputChar))
+				if ((retObj.newWord.length < maxInputLen) && isPrintableChar(userInputChar))
 				{
-					retObj.newWord += userInputChar;
+					retObj.newWord += cp437ToEditText(userInputChar);
 					console.print(userInputChar);
 				}
 				break;
@@ -5062,10 +5318,10 @@ function updateTime(pCurpos, pMoveCursorBack)
 		// Display the current time on the screen
 		fpDisplayTime(currentTime);
 		// Make sure the edit color is correct
-		console.print(chooseEditColor());
+		applyEditColor(chooseEditColor());
 		// Move the cursor back to where it was
 		if (pMoveCursorBack)
-			console.gotoxy(curpos);
+			editorGotoXY(curpos);
 		// Update this function's time variable
 		updateTime.timeStr = currentTime;
 	}
@@ -5095,6 +5351,14 @@ function doColorSelection(pTxtAttrs, pCurpos, pCurrentWordLength)
 		currentWordLength: pCurrentWordLength
 	};
 
+	if (EDITOR_STYLE == "RIP")
+	{
+		var chosenAttrs = doColorSelection_RIPStyle(pTxtAttrs);
+		if (chosenAttrs !== null)
+			retObj.txtAttrs = chosenAttrs;
+		return retObj;
+	}
+
 	var originalScreenY = pCurpos.y; // For screen refreshing
 
 	// Display the 3 rows of color/attribute options and the prompt for the
@@ -5104,7 +5368,7 @@ function doColorSelection(pTxtAttrs, pCurpos, pCurrentWordLength)
 		x: 1,
 		y: colorSelTopLine
 	};
-	console.gotoxy(curpos);
+	editorGotoXY(curpos);
 	console.print("\x01n\x01cForeground: \x01w\x01hK:\x01n\x01kBlack \x01w\x01hR:\x01n\x01rRed \x01w\x01hG:\x01n\x01gGreen \x01w\x01hY:\x01n\x01yYellow \x01w\x01hB:\x01n\x01bBlue \x01w\x01hM:\x01n\x01mMagenta \x01w\x01hC:\x01n\x01cCyan \x01w\x01hW:\x01n\x01wWhite");
 	console.cleartoeol("\x01n");
 	console.crlf();
@@ -5146,7 +5410,7 @@ function doColorSelection(pTxtAttrs, pCurpos, pCurrentWordLength)
 	// Move the cursor to where it should be before returning
 	curpos.x = pCurpos.x;
 	curpos.y = pCurpos.y;
-	console.gotoxy(curpos);
+	editorGotoXY(curpos);
 
 	// Set the settings in the return object, and return it.
 	retObj.x = curpos.x;
@@ -5288,6 +5552,12 @@ function doCrossPosting(pOriginalCurpos)
 	if (!gCanCrossPost)
 		return;
 
+	if (EDITOR_STYLE == "RIP")
+	{
+		doCrossPosting_RIPStyle();
+		return;
+	}
+
 	// This function returns the index of the bottommost message group that
 	// can be displayed on the screen.
 	//
@@ -5409,7 +5679,7 @@ function doCrossPosting(pOriginalCurpos)
 	// area selection.
 	displayMessageRectangle(selBoxUpperLeft.x, selBoxUpperLeft.y, selBoxWidth,
 	                        selBoxHeight, editLineIndexAtSelBoxTopRow, true);
-	console.gotoxy(origStartingCurpos);
+	editorGotoXY(origStartingCurpos);
 }
 // Performs the input loop using DDLightbarMenu objects to get sub-board codes
 // for cross-posting from the user.
@@ -5772,7 +6042,7 @@ function writeCantPostErrMsg(pX, pY, pSubBoardNum, pSelBoxWidth, pSelBoxInnerWid
 	mswait(pPauseMS);
 	// Refresh the bottom border of the selection box
 	drawInitialCrossPostSelBoxBottomBorder({ x: pX, y: pY }, pSelBoxWidth, gConfigSettings.genColors.listBoxBorder, true);
-	console.gotoxy(pCurpos);
+	editorGotoXY(pCurpos);
 }
 
 // Writes a line in the edit lines array
@@ -5836,12 +6106,15 @@ function printEditLine(pIndex, pUseColors, pStart, pLength)
 		{
 			// The line isn't a quote line
 			// Note: substrWithAttrCodes() is defined in dd_lightbar_menu.js
-			//var lineText = substrWithAttrCodes(gEditLines[pIndex].getText(true), start, lineLengthToGet);
+			//var lineText = editTextSubstrWithAttrs(gEditLines[pIndex].getText(true), start, lineLengthToGet);
 			// The line's substr() will include the necessary attribute codes
 			//lineText = gEditLines[pIndex].substr(true, start, lineLengthToGet);
-			lineText = substrWithAttrCodes(gEditLines[pIndex].getText(true), start, lineLengthToGet);
+			lineText = editTextSubstrWithAttrs(gEditLines[pIndex].getText(true), start, lineLengthToGet);
 		}
-		lengthWritten = console.strlen(lineText, str_is_utf8(strip_ctrl(lineText)) ? P_UTF8 : P_NONE);
+		if (gUserConsoleSupportsUTF8)
+			lengthWritten = editTextScreenLen(lineText);
+		else
+			lengthWritten = console.strlen(lineText, str_is_utf8(strip_ctrl(lineText)) ? P_UTF8 : P_NONE);
 		printStrConsideringUTF8(lineText, gPrintMode);
 	}
 	else
@@ -5871,7 +6144,10 @@ function printEditLine(pIndex, pUseColors, pStart, pLength)
 			else
 				textToWrite = gEditLines[pIndex].text.substr(start, length);
 			printStrConsideringUTF8(textToWrite, gPrintMode);
-			lengthWritten = console.strlen(textToWrite, str_is_ascii(textToWrite) ? P_NONE :P_UTF8);
+			if (gUserConsoleSupportsUTF8)
+				lengthWritten = editTextScreenLen(textToWrite);
+			else
+				lengthWritten = console.strlen(textToWrite, str_is_ascii(textToWrite) ? P_NONE :P_UTF8);
 		}
 	}
 	return lengthWritten;
@@ -5889,8 +6165,14 @@ function listTextReplacements(pCurpos)
 	if (gNumTxtReplacements == 0)
 	{
 		writeMsgOntBtmHelpLineWithPause("\x01n\x01h\x01yThere are no text replacements.", ERRORMSG_PAUSE_MS);
-		console.print(chooseEditColor()); // Make sure the edit color is correct
-		console.gotoxy(originalCurpos);
+		applyEditColor(chooseEditColor()); // Make sure the edit color is correct
+		editorGotoXY(originalCurpos);
+		return;
+	}
+
+	if (EDITOR_STYLE == "RIP")
+	{
+		listTextReplacements_RIPStyle(gTxtReplacements);
 		return;
 	}
 
@@ -6013,8 +6295,8 @@ function listTextReplacements(pCurpos)
 			{
 				console.gotoxy(boxInfo.topLeftX+1, screenY);
 				printf(listTextReplacements.listFormatStr,
-				       listTextReplacements.txtReplacementArr[i].originalText.substr(0, txtWidth),
-				       listTextReplacements.txtReplacementArr[i].replacement.substr(0, txtWidth));
+				       editTextToCP437(listTextReplacements.txtReplacementArr[i].originalText.substr(0, txtWidth)),
+				       editTextToCP437(listTextReplacements.txtReplacementArr[i].replacement.substr(0, txtWidth)));
 				++screenY;
 			}
 			// If the current screen row is below the bottom row inside the box,
@@ -6077,8 +6359,8 @@ function listTextReplacements(pCurpos)
 	var editLineIndexAtSelBoxTopRow = gEditLinesIndex - (originalCurpos.y-boxInfo.topLeftY);
 	displayMessageRectangle(boxInfo.topLeftX, boxInfo.topLeftY, boxInfo.width,
 							boxInfo.height, editLineIndexAtSelBoxTopRow, true);
-	console.gotoxy(originalCurpos);
-	console.print(chooseEditColor());
+	editorGotoXY(originalCurpos);
+	applyEditColor(chooseEditColor());
 }
 
 // Lets the user manage their preferences/settings.
@@ -6119,6 +6401,17 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 	// an option for the user to choose a dictionary.
 	var dictionaryFilenames = getDictionaryFilenames(js.exec_dir);
 
+	if (EDITOR_STYLE == "RIP")
+	{
+		doUserSettings_RIPStyle(dictionaryFilenames);
+		retObj.ctrlQQuoteOptChanged = (gUserSettings.ctrlQQuote != originalSettings.ctrlQQuote);
+		saveUserSettingsIfChanged(originalSettings);
+		retObj.editTopRowChange = switchToOrFromRIPIfNeeded(originalCurpos);
+		if (EDITOR_STYLE == "RIP")
+			updateRIPHotkeys();
+		return retObj;
+	}
+
 	// Copy the SlyEdit configuration color settings to ChoiceScrollbox
 	// color settings
 	var choiceBoxSettings = {
@@ -6133,7 +6426,7 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 	// Create the user settings box
 	var optBoxTitle = "Setting                                      Enabled";
 	var optBoxWidth = ChoiceScrollbox_MinWidth();
-	var optBoxHeight = (dictionaryFilenames.length > 1 ? 15 : 14);
+	var optBoxHeight = (dictionaryFilenames.length > 1 ? 16 : 15);
 	var optBoxStartX = gEditLeft + Math.floor((gEditWidth/2) - (optBoxWidth/2));
 	if (optBoxStartX < gEditLeft)
 		optBoxStartX = gEditLeft;
@@ -6162,6 +6455,8 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 	// Toggle options
 	const optFormatStr = "%-46s [ ]";
 	const checkIdx = 48;
+	// This is always shown, but it only has an effect when the user's terminal supports RIP
+	const USE_RIP_OPT_INDEX = optionBox.addTextItem(format(optFormatStr, "Use RIP interface on RIP terminals"));
 	const CTRL_Q_QUOTE_OPT_INDEX = optionBox.addTextItem(format(optFormatStr, "Ctrl-Q to quote (if not, then Ctrl-Y)"));
 	const TAGLINE_OPT_INDEX = optionBox.addTextItem(format(optFormatStr, "Taglines"));
 	var SPELLCHECK_ON_SAVE_OPT_INDEX = -1;
@@ -6202,8 +6497,12 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 	if (gUserSettings.autoSignEmailsRealName)
 		optionBox.chgCharInTextItem(SIGN_EMAILS_REAL_NAME_OPT_INDEX, checkIdx, CP437_CHECK_MARK);
 
+	if (gUserSettings.useRIPForRIPTerminal)
+		optionBox.chgCharInTextItem(USE_RIP_OPT_INDEX, checkIdx, CP437_CHECK_MARK);
+
 	// Create an object containing toggle values (true/false) for each option index
 	var optionToggles = {};
+	optionToggles[USE_RIP_OPT_INDEX] = gUserSettings.useRIPForRIPTerminal;
 	optionToggles[CTRL_Q_QUOTE_OPT_INDEX] = gUserSettings.ctrlQQuote;
 	optionToggles[QUOTE_WRAP_OPT_INDEX] = gUserSettings.wrapQuoteLines;
 	optionToggles[JOIN_WRAPPED_QUOTE_LINES_OPT_INDEX] = gUserSettings.joinQuoteLinesWhenWrapping;
@@ -6269,6 +6568,9 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 						break;
 					case SIGN_EMAILS_REAL_NAME_OPT_INDEX:
 						gUserSettings.autoSignEmailsRealName = !gUserSettings.autoSignEmailsRealName;
+						break;
+					case USE_RIP_OPT_INDEX:
+						gUserSettings.useRIPForRIPTerminal = !gUserSettings.useRIPForRIPTerminal;
 						break;
 					default:
 						break;
@@ -6341,20 +6643,18 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 
 	// If the user changed any of their settings, then save the user settings.
 	// If the save fails, then output an error message.
-	var settingsChanged = false;
-	for (var prop in gUserSettings)
+	saveUserSettingsIfChanged(originalSettings);
+
+	// See if the user changed their option for using Ctrl-Q to quote
+	if (originalSettings.hasOwnProperty("ctrlQQuote") && typeof(originalSettings.ctrlQQuote) === "boolean")
+		retObj.ctrlQQuoteOptChanged = (gUserSettings.ctrlQQuote != originalSettings.ctrlQQuote);
+
+	// If the user turned on the RIP interface, then start using it now.
+	// gEditTop might have changed already if the user chose another UI mode.
+	if (slyEditUseRIP())
 	{
-		if (gUserSettings.hasOwnProperty(prop))
-		{
-			settingsChanged = (originalSettings[prop] != gUserSettings[prop]);
-			if (settingsChanged)
-				break;
-		}
-	}
-	if (settingsChanged)
-	{
-		if (!WriteUserSettingsFile(gUserSettings))
-			writeMsgOntBtmHelpLineWithPause("\x01n\x01y\x01hFailed to save settings!\x01n", ERRORMSG_PAUSE_MS);
+		retObj.editTopRowChange += switchToOrFromRIPIfNeeded({ x: originalCurpos.x, y: originalCurpos.y + retObj.editTopRowChange });
+		return retObj;
 	}
 
 	// Now that we're done, erase the option box by re-drawing/writing the appropriate part of the message area.
@@ -6365,6 +6665,10 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 	                        optionBox.dimensions.width, optionBox.dimensions.height,
 	                        editLineIndexAtSelBoxTopRow, true);
 
+	// If the quote hotkey changed, then update it on the screen
+	if (retObj.ctrlQQuoteOptChanged)
+		refreshQuoteHotkeyOnScreen();
+
 	if (returnCursorWhenDone)
 	{
 		// If the user changed their preferred UI style, gEditTop will be different.
@@ -6373,14 +6677,51 @@ function doUserSettings(pCurpos, pReturnCursorToOriginalPos)
 		if (originalCursorYWasEditTopRow)
 			console.gotoxy(originalCurpos.x, gEditTop);
 		else
-			console.gotoxy(originalCurpos);
+			editorGotoXY(originalCurpos);
 	}
 
-	// See if the user changed their option for using Ctrl-Q to quote
-	if (originalSettings.hasOwnProperty("ctrlQQuote") && typeof(originalSettings.ctrlQQuote) === "boolean")
-		retObj.ctrlQQuoteOptChanged = (gUserSettings.ctrlQQuote != originalSettings.ctrlQQuote);
-
 	return retObj;
+}
+// Helper for doUserSettings(): Updates the quote hotkey shown on the screen (only the one
+// character, rather than the whole line that it's in).  Not for RIP mode.
+function refreshQuoteHotkeyOnScreen()
+{
+	if (!gUseQuotes)
+		return;
+
+	// In DCT mode, the quote hotkey is in the key help line at the bottom of the screen; in
+	// Ice mode, it's in the bottom border of the edit area.
+	if (EDITOR_STYLE == "DCT")
+		fpDisplayBottomHelpLine(console.screen_rows, gUseQuotes, gUserSettings.ctrlQQuote, true);
+	else
+	{
+		fpDisplayTextAreaBottomBorder(gEditBottom+1, gUseQuotes, gEditLeft, gEditRight,
+		                              gInsertMode, gConfigSettings.allowColorSelection,
+		                              gUserSettings.ctrlQQuote, true);
+	}
+}
+// Helper for doUserSettings(): Saves the user settings if any of them changed.  Displays an
+// error if they couldn't be saved.
+//
+// Parameters:
+//  pOriginalSettings: An object with a copy of the settings from before the user changed them
+function saveUserSettingsIfChanged(pOriginalSettings)
+{
+	var settingsChanged = false;
+	for (var prop in gUserSettings)
+	{
+		if (gUserSettings.hasOwnProperty(prop))
+		{
+			settingsChanged = (pOriginalSettings[prop] != gUserSettings[prop]);
+			if (settingsChanged)
+				break;
+		}
+	}
+	if (settingsChanged)
+	{
+		if (!WriteUserSettingsFile(gUserSettings))
+			writeMsgOntBtmHelpLineWithPause("\x01n\x01y\x01hFailed to save settings!\x01n", ERRORMSG_PAUSE_MS);
+	}
 }
 // Helper for doUserSettings(): Does the dictionary language selection
 //
@@ -6488,6 +6829,8 @@ function getUserSettingsHelpText(pMaxTextWidth)
 	var numSpaces = Math.floor(pMaxTextWidth/2) - Math.floor(helpHeaderText.length/2);
 	var helpText = "\x01n\x01c\x01h" + format("%*s", numSpaces, "") + helpHeaderText + "\x01n\r\n\r\n";
 	helpText += "\x01cPress any key to exit this help.\x01n\r\n\r\n";
+	helpText += getHelpTextWithLabel("Use RIP interface on RIP terminals", "Whether to use a graphical interface with windows, icons, and mouse support when your terminal supports RIP. If not, the UI mode you chose (Ice/DCT/Random) is used.", pMaxTextWidth);
+	helpText += "\r\n";
 	helpText += getHelpTextWithLabel("Taglines", "Toggles whether you want to be prompted to add a tag line when you save a message", pMaxTextWidth);
 	helpText += "\r\n";
 	helpText += getHelpTextWithLabel("Prompt for spell checker on save", "Whether to use the spell checker when saving a message/file", pMaxTextWidth);
@@ -6540,6 +6883,16 @@ function doTaglineSelection()
 	if (gConfigSettings.shuffleTaglines)
 		shuffleArray(taglines);
 
+	if (EDITOR_STYLE == "RIP")
+	{
+		var ripTagline = chooseTagline_RIPStyle(taglines);
+		if (ripTagline === null)
+			return retObj;
+		retObj.tagline = formatTagline(ripTagline);
+		retObj.taglineWasSelected = true;
+		return retObj;
+	}
+
 	// Create the list box for the taglines.  Make the box up to 14 lines tall.
 	var boxHeight = (taglines.length > 12 ? 14 : taglines.length+2);
 	var boxTopRow = gEditTop + Math.floor((gEditHeight/2) - (boxHeight/2));
@@ -6589,7 +6942,7 @@ function doTaglineSelection()
 		}
 		// First page
 		else if (lastUserInputUpper == "F")
-			tagLineMenu.SetSelectedItemIdx(0); // This should also set its topItemIdx to 0
+			taglineMenu.SetSelectedItemIdx(0); // This should also set its topItemIdx to 0
 		// Last page
 		else if (lastUserInputUpper == "L")
 		{
@@ -6609,18 +6962,24 @@ function doTaglineSelection()
 			continueOn = false;
 	}
 
-	// If a tagline was selected, then add the tagline prefix in front of it, and
-	// also quote the tagline if the option to do so is enabled.
 	if (retObj.taglineWasSelected)
-	{
-		if (gConfigSettings.taglinePrefix.length > 0)
-			retObj.tagline = gConfigSettings.taglinePrefix + retObj.tagline;
-		// If the option to quote taglines is enabled, then do it.
-		if (gConfigSettings.quoteTaglines)
-			retObj.tagline = "\"" + retObj.tagline + "\"";
-	}
+		retObj.tagline = formatTagline(retObj.tagline);
 
 	return retObj;
+}
+// Helper for doTaglineSelection(): Adds the tagline prefix in front of a tagline, and
+// also quotes the tagline if the option to do so is enabled.
+//
+// Parameters:
+//  pTagline: The tagline
+//
+// Return value: The tagline to add to the message
+function formatTagline(pTagline)
+{
+	var tagline = gConfigSettings.taglinePrefix + pTagline;
+	if (gConfigSettings.quoteTaglines)
+		tagline = "\"" + tagline + "\"";
+	return tagline;
 }
 
 // Sets the quote prefix, gQuotePrefix (the text to use for prefixing quote lines).
@@ -6655,6 +7014,7 @@ function setQuotePrefix()
 		}
 		else
 			quotedName = trimSpaces(gToName, true, true, true);
+		quotedName = fileTextToEditText(quotedName);
 		// If configured to indent quote lines w/ initials with
 		// a space, then do it.
 		gQuotePrefix = "";
@@ -6773,6 +7133,9 @@ function letUserUploadMessageFile(pCurpos)
 	var uploadedMessage = false;
 	if (promptYesNo("Upload a message", true, "Upload message", true, true))
 	{
+		// In RIP mode, the file transfer is done on the normal text screen
+		if (EDITOR_STYLE == "RIP")
+			leaveRIPScreen();
 		console.attributes = "N";
 		console.gotoxy(1, console.screen_rows);
 		console.crlf();
@@ -6794,10 +7157,11 @@ function letUserUploadMessageFile(pCurpos)
 				gEditLines = [];
 
 				// Read the file lines and populate gEditLines
+				var uploadIsCP437 = fileIsCP437(msgFilename);
 				while (!msgFile.eof)
 				{
 					// Read the next line from the file
-					var fileLine = msgFile.readln(2048);
+					var fileLine = fileTextToEditText(msgFile.readln(2048), uploadIsCP437);
 
 					// fileLine should be a string, but I've seen some cases
 					// where for some reason it isn't.  If it's not a string,
@@ -6826,7 +7190,7 @@ function letUserUploadMessageFile(pCurpos)
 		}
 	}
 
-	console.gotoxy(originalCurpos);
+	editorGotoXY(originalCurpos);
 	return uploadedMessage;
 }
 
@@ -6856,16 +7220,34 @@ function getAllEditLineAttrsUntilLineIdx(pEndArrayIdx, pIncludeEndArrayIdxAttrs)
 
 	var attributesStr = "";
 	var onePastLastIdx = (includeEndArrayIdxAttrs ? pEndArrayIdx + 1 : pEndArrayIdx);
-	for (var i = 0; i < onePastLastIdx; ++i)
+	// This is called at least once for every key the user presses, and the message can have
+	// thousands of lines, so go backward from the last line: A normal attribute cancels all the
+	// attributes before it, so once there is one, attributes from earlier lines aren't needed.
+	// The rest of the lines are still checked with isAQuoteLine(), since that corrects the
+	// isQuoteLine property of quote lines that have become empty.
+	var editLines = gEditLines;
+	var foundNormalAttr = false;
+	for (var i = onePastLastIdx-1; i >= 0; --i)
 	{
-		if (typeof(gEditLines[i]) !== "object") continue;
-		if (isQuoteLine(gEditLines, i))
+		var textLine = editLines[i];
+		if (typeof(textLine) !== "object") continue;
+		if (textLine.isQuoteLine && textLine.isAQuoteLine())
 		{
-			attributesStr = "\x01n"; // Attributes should be reset at the beginning of quote blocks
-			continue;
+			// Attributes should be reset at the beginning of quote blocks
+			if (!foundNormalAttr)
+				attributesStr = "\x01n" + attributesStr;
+			foundNormalAttr = true;
 		}
-		else
-			attributesStr += gEditLines[i].getAttrs();
+		else if (!foundNormalAttr)
+		{
+			for (var textIdx in textLine.attrs)
+			{
+				// The line has at least one attribute; getAttrs() returns all of them
+				attributesStr = textLine.getAttrs() + attributesStr;
+				foundNormalAttr = (attributesStr.indexOf("\x01n") > -1);
+				break;
+			}
+		}
 	}
 	// If there is a normal attribute code in the middle of the string, remove anything before it
 	var normalAttrIdx = attributesStr.lastIndexOf("\x01n");
@@ -6909,6 +7291,9 @@ function getAllEditLineAttrs(pEndArrayIdx, pLineEditIdx)
 //  Return value: A graphic character if one is selected, or null if none was selected
 function promptForGraphicsChar(pCurPos)
 {
+	if (EDITOR_STYLE == "RIP")
+		return promptForGraphicsChar_RIPStyle();
+
 	console.gotoxy(1, console.screen_rows);
 	console.cleartoeol("\x01n");
 	console.gotoxy(1, console.screen_rows);
@@ -7077,42 +7462,15 @@ function doMemeInput()
 		numMemeLines: 0
 	};
 
-
-	console.attributes = "N";
-	console.gotoxy(1, console.screen_rows);
-	console.crlf();
-	console.print("\x01g\x01h- \x01n\x01cMeme input \x01g-\x01n\r\n");
-	// Allow the user to change the meme width if they want to
-	//console.print("\x01cMeme width\x01g\x01h: \x01n");
-	//var editWidth = console.screen_columns - 13;
-	var promptText = format("\x01cMeme width (up to \x01h%d\x01n\x01c)\x01g\x01h: \x01n", console.screen_columns-1);
-	console.print(promptText);
-	//var editWidth = console.screen_columns - console.strlen(promptText) - 1;
-	var editWidth = (console.screen_columns-1).toString().length + 1;
-	var inputtedMemeWidth = console.getstr(gConfigSettings.memeSettings.memeDefaultWidth.toString(), editWidth, K_EDIT|K_LINE|K_NOSPIN|K_NUMBER);
-	var memeWidthNum = parseInt(inputtedMemeWidth, 10);
-	if (!(!isNaN(memeWidthNum) && memeWidthNum > 0 && memeWidthNum < console.screen_columns))
-	{
-		memeWidthNum = gConfigSettings.memeSettings.memeDefaultWidth;
-		var errorMsg = format("\x01y\x01hInvalid width (\x01wmust be between 1 and %d (1 less than terminal width)\x01y). Defaulting to %d.\x01n",
-		                      console.screen_columns-1, gConfigSettings.memeSettings.memeDefaultWidth);
-		console.print(lfexpand(word_wrap(errorMsg, console.screen_columns-1)));
-		console.crlf();
-	}
-	// Input the meme text from the user
-	console.print("\x01cWhat do you want to say? \x01g\x01h(\x01cENTER\x01g=\x01n\x01cAbort\x01g\x01h)\x01n\r\n");
-	var text = console.getstr(gConfigSettings.memeSettings.memeMaxTextLen, K_LINEWRAP);
-	if (typeof(text) !== "string" || text.length == 0)
+	var memeContent = (EDITOR_STYLE == "RIP" ? inputMeme_RIPStyle(getMemeOptions(gConfigSettings.memeSettings.memeDefaultWidth),
+	                                                              gEditWidth-1, gConfigSettings.memeSettings.memeMaxTextLen)
+	                                         : inputMemeContent());
+	if (memeContent.length == 0)
 		return retObj;
-	var memeOptions = {
-		random: gConfigSettings.memeSettings.random,
-		border: gConfigSettings.memeSettings.memeDefaultBorderIdx,
-		color: gConfigSettings.memeSettings.memeDefaultColorIdx,
-		justify: gConfigSettings.memeSettings.justify,
-		width: memeWidthNum
-	};
-	var msg = load("meme_chooser.js", text, memeOptions);
-	var memeContent = (typeof(msg) === "string" ? msg : "");
+
+	// The meme has CP437 characters (such as for the border), but for UTF-8 terminals, the
+	// message lines have Unicode characters
+	memeContent = cp437ToEditText(memeContent);
 
 	// Split the meme content into lines
 	var memeLines = memeContent.split("\r\n");
@@ -7154,13 +7512,67 @@ function doMemeInput()
 		gTextLineIndex = 0;
 		gEditLines[gEditLinesIndex].text = "";
 		// Blank out the /M on the screen
-		console.print(chooseEditColor());
+		applyEditColor(chooseEditColor());
 		retObj.x = gEditLeft;
-		console.gotoxy(retObj.x, retObj.y);
+		editorGotoXY(retObj.x, retObj.y);
 		*/
 	}
 
 	return retObj;
+}
+
+// Helper for doMemeInput(): Returns the options for meme_chooser.js, with the defaults
+// from the configuration.
+//
+// Parameters:
+//  pWidth: The width of the meme
+//
+// Return value: An object with the options
+function getMemeOptions(pWidth)
+{
+	return {
+		random: gConfigSettings.memeSettings.random,
+		border: gConfigSettings.memeSettings.memeDefaultBorderIdx,
+		color: gConfigSettings.memeSettings.memeDefaultColorIdx,
+		justify: gConfigSettings.memeSettings.justify,
+		width: pWidth
+	};
+}
+
+// Helper for doMemeInput(): Lets the user input the text of a meme and choose what
+// it looks like, for the text-mode styles.
+//
+// Return value: The meme, with lines separated by CRLF, or a blank string if none
+function inputMemeContent()
+{
+	console.attributes = "N";
+	console.gotoxy(1, console.screen_rows);
+	console.crlf();
+	console.print("\x01g\x01h- \x01n\x01cMeme input \x01g-\x01n\r\n");
+	// Allow the user to change the meme width if they want to
+	//console.print("\x01cMeme width\x01g\x01h: \x01n");
+	//var editWidth = console.screen_columns - 13;
+	var promptText = format("\x01cMeme width (up to \x01h%d\x01n\x01c)\x01g\x01h: \x01n", console.screen_columns-1);
+	console.print(promptText);
+	//var editWidth = console.screen_columns - console.strlen(promptText) - 1;
+	var editWidth = (console.screen_columns-1).toString().length + 1;
+	var inputtedMemeWidth = console.getstr(gConfigSettings.memeSettings.memeDefaultWidth.toString(), editWidth, K_EDIT|K_LINE|K_NOSPIN|K_NUMBER);
+	var memeWidthNum = parseInt(inputtedMemeWidth, 10);
+	if (!(!isNaN(memeWidthNum) && memeWidthNum > 0 && memeWidthNum < console.screen_columns))
+	{
+		memeWidthNum = gConfigSettings.memeSettings.memeDefaultWidth;
+		var errorMsg = format("\x01y\x01hInvalid width (\x01wmust be between 1 and %d (1 less than terminal width)\x01y). Defaulting to %d.\x01n",
+		                      console.screen_columns-1, gConfigSettings.memeSettings.memeDefaultWidth);
+		console.print(lfexpand(word_wrap(errorMsg, console.screen_columns-1)));
+		console.crlf();
+	}
+	// Input the meme text from the user
+	console.print("\x01cWhat do you want to say? \x01g\x01h(\x01cENTER\x01g=\x01n\x01cAbort\x01g\x01h)\x01n\r\n");
+	var text = console.getstr(gConfigSettings.memeSettings.memeMaxTextLen, K_LINEWRAP);
+	if (typeof(text) !== "string" || text.length == 0)
+		return "";
+	var msg = load("meme_chooser.js", text, getMemeOptions(memeWidthNum));
+	return (typeof(msg) === "string" ? msg : "");
 }
 
 // Prompts the user for their desired UI mode (Ice/DCT/Random) and saves their
@@ -7319,6 +7731,26 @@ function setUIModeVars()
 
 		// Note: gSubjScreenLen is set in redrawScreen_IceStyle()
 		fpRefreshSubjectOnScreen = refreshSubjectOnScreen_IceStyle;
+	}
+	else if (EDITOR_STYLE == "RIP")
+	{
+		// The size of the edit area is set by setRIPGeometry().
+		gTextAttrs = "\x01n";
+		gQuoteLineColor = "\x01n\x01c";
+
+		// Most of the screen is updated when getting a key from the user
+		// (see getRIPEditKey() in slyedit_rip.js).
+		fpDrawQuoteWindowTopBorder = updateScreenLater_RIPStyle;
+		fpDisplayTextAreaBottomBorder = updateScreenLater_RIPStyle;
+		fpDrawQuoteWindowBottomBorder = updateScreenLater_RIPStyle;
+		fpRedrawScreen = redrawScreen_RIPStyle;
+		fpUpdateInsertModeOnScreen = updateScreenLater_RIPStyle;
+		fpDisplayBottomHelpLine = updateScreenLater_RIPStyle;
+		fpDisplayTime = updateScreenLater_RIPStyle;
+		fpDisplayTimeRemaining = updateScreenLater_RIPStyle;
+		fpCallESCMenu = callRIPESCMenu;
+		fpGlobalScreenVarsSetup = globalScreenVarsSetup_RIPStyle;
+		fpRefreshSubjectOnScreen = updateScreenLater_RIPStyle;
 	}
 
 	// Set up any required global screen variables
