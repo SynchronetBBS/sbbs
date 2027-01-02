@@ -57,6 +57,7 @@ function load_options()
 		align: "center",
 		cols80: false,
 		box: "DOUBLE",
+		form_width: "",
 		border_attr: "HY4",
 		title_attr: "HY4",
 		item_attr: "HW4",
@@ -1774,8 +1775,23 @@ function form_label_width()
 
 function form_field_width()
 {
-	// (less the box's sides and padding, the space after the label and the last column)
-	return Math.max(1, Math.min(LEN_PASS, area().width - form_label_width() - 8));
+	var width = parseInt(options.form_width, 10);
+
+	// (less the box's sides and padding, and the space after the label)
+	width = width > 0 ? Math.max(min_field_width(), width - form_label_width() - 7) : LEN_PASS;
+	// (and the last column)
+	return Math.max(1, Math.min(width, area().width - form_label_width() - 8));
+}
+
+// The narrowest fields that the form_width option can set: for the longest login
+// ID, and what's below the fields: the checkbox, and between buttons, if any
+function min_field_width()
+{
+	var fast = options.form_fast ? text_width(options.form_fast) + 4 : 0;
+
+	if(buttons_usable())
+		fast += Math.ceil(form_button_width() / 4) + 2;
+	return Math.max(LEN_ALIAS, fast);
 }
 
 // The width of the form's box
