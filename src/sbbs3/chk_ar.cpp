@@ -117,6 +117,16 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 					noaccess_val = ANSI;
 				}
 				break;
+			case AR_COLOR:
+				if (!term->supports(COLOR))
+					result = _not;
+				else
+					result = !_not;
+				if (!result) {
+					noaccess_str = text[NoAccessTerminal];
+					noaccess_val = COLOR;
+				}
+				break;
 			case AR_PETSCII:
 				if (term->charset() != CHARSET_PETSCII)
 					result = _not;

@@ -164,6 +164,8 @@
   meant only for lightbar menus
 - New `CTERM` ARS keyword: the CTerm version detected at logon
   (major * 1000 + minor), e.g. `CTERM 1332` for 1.332 or later (#1520)
+- The new `COLOR` ARS keyword checks whether terminal color is enabled.
+  The stock Lightbar shell now requires `COLS 80 AND ANSI AND COLOR` (#1622).
 
 - Optional **internal MQTT 5.0 broker** built into Synchronet (no
   external libmosquitto dependency)
