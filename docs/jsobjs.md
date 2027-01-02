@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/89dd693fde (Dec 31 2026 04:57)
+Generated for **Synchronet v3.22a**, master/03e816253a (Jan 02 2027 05:06)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2288,12 +2288,13 @@ Returns `string`. Since v3.10.
 Get a single key, with wait.\
 See `K_*` in `sbbsdefs.js` for *k_mode* flags.
 
-#### `getstr([string default_value] [,number maxlen=128] [,number k_mode=K_NONE] [,array history])`
+#### `getstr([string default_value] [,number maxlen=128] [,number k_mode=K_NONE] [,number width] [,array history])`
 
 Returns `string`. Since v3.10.
 
 Get a text string from the user.\
 See `K_*` in `sbbsdefs.js` for *k_mode* flags.\
+*width* is the number of columns for the input, instead of the rest of the line. Longer input (up to *maxlen*) scrolls within them, unless *k_mode* includes `K_WORDWRAP`, `K_CHAT`, `K_LINEWRAP` or `K_NOECHO`.\
 *history[]* allows a command history (array of strings) to be recalled using the up/down arrow keys.\
 Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 

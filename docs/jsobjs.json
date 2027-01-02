@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "89dd693fde",
- "git_date": "Dec 31 2026 04:57",
+ "git_hash": "03e816253a",
+ "git_date": "Jan 02 2027 05:06",
  "libraries": [
   {
    "name": "libsbbs",
@@ -10243,7 +10243,7 @@
      "name": "getstr",
      "nargs": 0,
      "returns": "string",
-     "args": "[string default_value] [,number maxlen=128] [,number k_mode=K_NONE] [,array history]",
+     "args": "[string default_value] [,number maxlen=128] [,number k_mode=K_NONE] [,number width] [,array history]",
      "signatures": [
       [
        {
@@ -10269,6 +10269,12 @@
         "rest": false
        },
        {
+        "name": "width",
+        "type": "number",
+        "optional": true,
+        "rest": false
+       },
+       {
         "name": "history",
         "type": "array",
         "optional": true,
@@ -10276,7 +10282,7 @@
        }
       ]
      ],
-     "desc": "Get a text string from the user.\\\nSee `K_*` in `sbbsdefs.js` for *k_mode* flags.\\\n*history[]* allows a command history (array of strings) to be recalled using the up/down arrow keys.\\\nArguments are matched by type and may be given in any order; those of the same type, in the order shown.",
+     "desc": "Get a text string from the user.\\\nSee `K_*` in `sbbsdefs.js` for *k_mode* flags.\\\n*width* is the number of columns for the input, instead of the rest of the line. Longer input (up to *maxlen*) scrolls within them, unless *k_mode* includes `K_WORDWRAP`, `K_CHAT`, `K_LINEWRAP` or `K_NOECHO`.\\\n*history[]* allows a command history (array of strings) to be recalled using the up/down arrow keys.\\\nArguments are matched by type and may be given in any order; those of the same type, in the order shown.",
      "ver": 31000
     },
     {
