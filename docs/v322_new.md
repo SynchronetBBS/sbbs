@@ -571,6 +571,9 @@
   Terminal Server and SBBSecho (#1625, affects v3.19b through v3.21e)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
+- Fix: displaying a RIP menu cleared text that hadn't been read yet, without
+  a pause; the RIP Message Scan Configuration menu (`maincfg.rip`) had the
+  wrong commands
 - Fix: aborting a pause prompt with the spinning cursor enabled left
   the prompt's first character (`[`) on screen
 - Fix: resetting to the terminal's default background color sent

@@ -902,6 +902,7 @@ public:
 	newline_pause pause_before_newline();	// Pause if due, before a new-line on the last row
 	bool	aborted_at_pause(char ch);	// Pause before output of 'ch' on a full screen: true if aborted there
 	void	reset_pause();			// Reset line counter: next auto-pause is a full screen away
+	void	pause_before_clear();	// Pause if there is unread text on the screen
 	int		outcp(enum unicode_codepoint, char cp437_fallback);
 	int		outcp(enum unicode_codepoint, const char* cp437_fallback = NULL);
 	void	wide(const char*);

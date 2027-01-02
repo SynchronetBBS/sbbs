@@ -136,6 +136,9 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 	if (p != NULL) {
 		if (stricmp(p, ".rip") == 0) {
 			rip = TRUE;
+			// It erases the text window with a RIP command, not a form-feed
+			if (!(mode & P_NOPAUSE) && fexist(fpath))
+				pause_before_clear();
 			mode |= P_NOPAUSE;
 		} else if (stricmp(p, ".seq") == 0) {
 			mode |= P_PETSCII;
@@ -664,6 +667,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		term->find_cursor();    // first: a key already typed would end getdims()'s wait for its response
 		term->getdims();
 		term->rip_buttons = term->supports(RIP);
+		reset_pause();  // its commands aren't text to be read
 	}
 	console = savcon;
 
