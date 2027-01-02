@@ -1112,6 +1112,16 @@
   directory used to make the whole list ask for a password. Adding `?login`
   to a listing's URL asks for the password; restricted directories and
   downloads still do too (issue #1399)
+- The web file index (`webfileindex.ssjs`) has been rewritten: pages work
+  without JavaScript and on phones, columns sort by clicking their headings,
+  and large directories are split into pages. New: a search, a list of new
+  files, a details page for each file (hashes, dates, downloads), and a site's
+  own header, footer and style sheet (`webfileindex_header.html`,
+  `webfileindex_footer.html` and `webfileindex.css` in the web root, or in a
+  virtual host's directory there for that host only). Options are in
+  `ctrl/modopts/webfileindex.ini` (issue #1400)
+- Web file index: an image that costs credits is no longer shown (and
+  charged for) just by viewing its page; there's a download link instead
 - Fix (JS): `FileBase.get()` and `get_list()` left out the `anon` property of
   an anonymously uploaded file, except at the maximum level of detail
 - Fix: on a kept-alive connection, a script run for an unauthenticated
