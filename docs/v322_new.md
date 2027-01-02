@@ -882,6 +882,8 @@
   to cancel registration as the other prompts do. An empty answer or
   Ctrl-C at a required prompt now says "An answer is required." (an empty
   name or handle said "That name is too short.")
+- Fix: Quit at the new user language list chose the default language; it now
+  offers to cancel registration, then shows the list again
 - Fix: the new user validation feedback message showed an age of 0 and
   blank fields for questions the system doesn't ask (issue #1572). The top
   of the message now comes from a template with @-codes,

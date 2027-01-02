@@ -145,6 +145,7 @@ var image_dark = false;	// and they're all black
 var font_size = null;	// the terminal's, see get_font_size()
 var backgrounds = {};	// those found, see show_background()
 var buffers_used = 0;	// of SyncTERM's, see background_saved()
+var other_text = false;	// on the screen: not just the menu or login form, see clear_for()
 
 function clear_screen()
 {
@@ -808,6 +809,7 @@ function stop_music()
 var register_user = register_newuser;
 register_newuser = function()
 {
+	other_text = true;
 	restore_text_rows();
 	restore_palette();
 	restore_inactivity();
@@ -839,10 +841,14 @@ function background_saved(name)
 // Clear the screen, if what's on it won't be replaced by this background
 function clear_for(name)
 {
-	if(background_saved(name))
+	if(background_saved(name)) {
+		// (text that an image covers can still be selected with the mouse)
+		if(other_text)
+			console.clear(LIGHTGRAY, false);
 		console.clear_hotspots();
-	else
+	} else
 		clear_screen();
+	other_text = false;
 }
 
 // The file (or undefined) in text/menu with this name and extension: the one
@@ -1639,6 +1645,7 @@ function run_item(item)
 	if(!over_menu)
 		clear_for(form_only ? form_background() : undefined);
 	if(!form_only) {
+		other_text = true;
 		restore_text_rows();
 		restore_palette();
 	}
@@ -2206,6 +2213,7 @@ function form_login(supplied_name)
 		if(str.toUpperCase() == "NEW") {
 			fade_out();
 			clear_screen();
+			other_text = true;
 			restore_text_rows();
 			restore_palette();
 			return newuser();

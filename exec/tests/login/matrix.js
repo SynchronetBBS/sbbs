@@ -642,14 +642,18 @@ function synced(opts)
 }
 check("background: saved, then pasted without clearing", [synced({ keys: ["e", "e"], names: ["", "Good"] }), r.clears_before]
 	, [["image", "Copy;B=0", "Paste;B=0"], 1]);
-check("background: pasted after another item", synced({ keys: ["n"] }), ["image", "Copy;B=0", "Paste;B=0"]);
+check("background: back from the form, not cleared", [synced({ keys: ["e"], names: [""] }), r.clears], [["image", "Copy;B=0", "Paste;B=0"], 1]);
+check("background: pasted after another item, its text cleared first", [synced({ keys: ["n"] }), r.clears, r.written_at_clear]
+	, [["image", "Copy;B=0", "Paste;B=0"], 3, 2]);
+check("background: pasted after NEW in the form, its text cleared first", [synced({ keys: ["e"], names: ["NEW"] }), r.clears, r.written_at_clear]
+	, [["image", "Copy;B=0", "Paste;B=0"], 3, 2]);
 check("background: pasted after editing", synced({ keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW] })
 	, ["image", "Copy;B=0", "Paste;B=0"]);
 check("background: pasted for a form that doesn't cover the menu", synced({ keys: ["e"], names: ["Good"], options: { background: "bg" } }), ["image", "Copy;B=0", "Paste;B=0"]);
 check("background: two saved", [synced({ keys: ["e", "e"], names: ["", "Good"], options: { background: "bg", form_background: "bg2" } }), r.clears_before]
 	, [["image", "Copy;B=0", "image", "Copy;B=1", "Paste;B=0", "Paste;B=1"], 2]);
 check("background: pasted, clear = false", [synced({ keys: ["n"], options: { background: "bg", clear: false } }), r.clears]
-	, [["image", "Copy;B=0", "Paste;B=0"], 1]);
+	, [["image", "Copy;B=0", "Paste;B=0"], 2]);
 check("background: older SyncTERM", [synced({ keys: ["e", "d"], names: [""], cterm_version: 1315, options: { background: "bg", items: "login, hangup" } }), r.clears], [["image", "image"], 3]);
 
 // An image on screens with other fonts
