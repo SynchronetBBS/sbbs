@@ -68,6 +68,7 @@ function load_options()
 		button_attr: "HW7",
 		button_key_attr: "HY",
 		panel_attr: "K7",
+		panel_error_attr: "HW1",
 		palette: "",
 		fade_in: 0,
 		fade_out: 0,
@@ -89,6 +90,7 @@ function load_options()
 		form_cancel: "Cancel",
 		form_field_attr: "HW0",
 		form_error_attr: "HR",
+		form_error_row: 0,
 		// (with delays, to be read before the terminal closes)
 		goodbye: "\x01/\x01n\x01h\x01cThanks for calling \x01w@BBS@\x01c!\x01n\r\n\x01.",
 		inactive: "\x01/\x01n\x01h\x01cYou've been inactive too long, disconnecting@ELLIPSIS@\x01n\r\n\x01.",
@@ -424,8 +426,8 @@ function show_panel(form)
 	form.buttons = true;
 	form.login = { x: left + form_label_width() + 4, y: row + 1, width: form_field_width(), attr: field_attr };
 	form.password = { x: form.login.x, y: row + size.rows - 1, width: form.login.width, attr: field_attr };
-	form.message = { x: left + 3, y: row, width: form_width() - 4
-		, attr: (attr_number(options.form_error_attr) & 15) | (attr & 0x70) };
+	form.message = error_row_field() || { x: left + 3, y: row, width: form_width() - 4, attr: attr
+		, error_attr: attr_number(options.panel_error_attr) };
 	form.below = row + Math.ceil(size.height / cell);
 
 	function edges(x1, y1, x2, y2, top_color, bottom_color) {
@@ -1617,6 +1619,17 @@ function form_text()
 	return text + "@BOX:OFF@\r\n\x01n";
 }
 
+// The form's message field when it's to be on a row of its own, or null
+function error_row_field()
+{
+	var row = parseInt(options.form_error_row, 10);
+	var width = form_width() - 4;
+
+	if(!(row > 0 && row < console.screen_rows) || !console.can_move)
+		return null;
+	return { x: indent(width) + 1, y: row, width: width, attr: LIGHTGRAY, error_attr: attr_number(options.form_error_attr) };
+}
+
 // Display the form, returns where its fields are and the row below it, or
 // null if it doesn't have both fields
 function show_form(text)
@@ -1641,6 +1654,7 @@ function show_form(text)
 	console.line_counter = 0;
 	if(!form.login || !form.password)
 		return null;
+	form.message = form.message || error_row_field();
 	if(!options.form_fast)
 		delete form.fast;
 	if(form.fast) {
@@ -1743,7 +1757,13 @@ function goto_message(field)
 function show_message(field, message)
 {
 	goto_message(field);
-	console.print(cut_text(message, field.width));
+	if(field.error_attr !== undefined) {	// a label, in the middle
+		message = " " + cut_text(message, field.width - 2) + " ";
+		console.gotoxy(field.x + Math.floor((field.width - text_width(message)) / 2), field.y);
+		console.attributes = field.error_attr;
+	} else
+		message = cut_text(message, field.width);
+	console.print(message);
 	console.attributes = LIGHTGRAY;
 }
 

@@ -545,7 +545,17 @@ check("buttons: Cancel", [r.buttons, r.logins], [menu_buttons.concat(form_button
 buttons({ keys: ["e"], names: ["Good"], passwords: [CON_REDRAW, "PW"], logon_options: { fast_logon: true } });
 check("buttons: checkbox clicked", [r.logins, /\|1M00.{15}\^R/.test(r.sent)], [["!Good"], true]);
 buttons({ keys: ["e"], names: ["Bad", "Good"] });
-check("buttons: error message in the panel", r.printed.filter(function (args) { return args[2] === "<InvalidLogon>"; })[0].slice(0, 2), [r.printed.filter(function (args) { return args[2] === "<InvalidLogon>"; })[0][0], 18]);
+function panel_error()
+{
+	return r.printed.filter(function (args) { return String(args[2]).trim() === "<InvalidLogon>"; })[0];
+}
+check("buttons: error message in the panel", panel_error().slice(1, 3), [18, " <InvalidLogon> "]);
+buttons({ keys: ["e"], names: ["Bad", "Good"], options: { form_error_row: 15 } });
+check("buttons: error message on its own row", panel_error(), [33, 15, " <InvalidLogon> "]);
+buttons({ keys: ["e"], names: ["Bad", "Good"], options: { buttons: false, row: 5, form_error_row: 15 } });
+check("text form: error message on its own row", [panel_error(), r.logins], [[33, 15, " <InvalidLogon> "], ["Bad", "Good"]]);
+buttons({ keys: ["e"], names: ["Bad", "Good"], options: { form_error_row: 25 } });
+check("form_error_row: not on the last row", panel_error()[1], 18);
 buttons({ options: { items: "login,a,hangup", a_key: "^", a_text: "A|B!", a_menu: "a" } });
 check("buttons: special characters", r.buttons[1], ["A\\|B\\!", ""]);
 buttons({ options: { mouse: false } });
