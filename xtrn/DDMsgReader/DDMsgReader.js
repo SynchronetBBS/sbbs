@@ -137,7 +137,7 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98g";
+var READER_VERSION = "1.98h";
 var READER_DATE = "2027-01-01";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
@@ -16715,7 +16715,6 @@ function DigDistMsgReader_FindThreadPrevOffset(pMsgHdr, pThreadType, pPositionCu
 						{
 							//nextMsgOffset = prevMsgHdr.offset;
 							nextMsgOffset = this.GetMsgIdx(prevMsgHdr.number);
-							nextMsgOffset = 0;
 						}
 					}
 				}
