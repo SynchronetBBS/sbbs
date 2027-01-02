@@ -770,9 +770,9 @@ function str_cmds(str)
 		if(!str)
 			return;
 		print("Searching for message areas with '" + str + "'");
-		for(var g = 0; g < msg_area.grp_list.length; g++) {
+		for(var g = 0; g < msg_area.grp_list.length && !console.aborted; g++) {
 			var grp = msg_area.grp_list[g];
-			for(var s = 0; s < grp.sub_list.length; s++) {
+			for(var s = 0; s < grp.sub_list.length && !console.aborted; s++) {
 				var sub = grp.sub_list[s];
 				if(sub.name.toLowerCase().indexOf(str) >= 0
 					|| sub.description.toLowerCase().indexOf(str) >= 0) {
@@ -788,9 +788,9 @@ function str_cmds(str)
 		if(!str)
 			return;
 		print("Searching for file areas with '" + str + "'");
-		for(var g = 0; g < file_area.lib_list.length; g++) {
+		for(var g = 0; g < file_area.lib_list.length && !console.aborted; g++) {
 			var lib = file_area.lib_list[g];
-			for(var s = 0; s < lib.dir_list.length; s++) {
+			for(var s = 0; s < lib.dir_list.length && !console.aborted; s++) {
 				var dir = lib.dir_list[s];
 				if(dir.name.toLowerCase().indexOf(str) >= 0
 					|| dir.description.toLowerCase().indexOf(str) >= 0) {
@@ -810,8 +810,11 @@ function str_cmds(str)
 		var width = 0;
 		for(var i in help)
 			width = Math.max(width, i.length);
-		for(var i in help)
+		for(var i in help) {
+			if(console.aborted)
+				break;
 			print_help(i, help[i], Math.min(width, 24));
+		}
 	} else if(word == "HELP") {
 		var cmd = str.substr(4).trim().toUpperCase();
 		if(!help[cmd]) {	// Match the command name (first word) exactly, then by prefix
