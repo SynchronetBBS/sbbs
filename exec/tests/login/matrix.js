@@ -19,7 +19,7 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [], printed: [] };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, cursor: [], widths: [], text: "", marks: "", hotspots: [], erased: [], printed: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
@@ -33,11 +33,12 @@ function run(opts)
 			nodesync: function () {},
 			compare_ars: function (ars) { return ars !== "NEVER"; },
 			menu_exists: function (name) { return name === opts.menu_file; },
-			menu: function (name) { r.shown.push(name); return true; },
+			menu: function (name) { r.shown.push(name); r.widths.push(scope.console.screen_columns); return !(scope.console.screen_columns < opts.menu_columns); },
 			exec: function (cmd) { r.ran.push(cmd); },
 			expand_atcodes: function (str) { return str; },
 			login: function (name, prompt, password) {
 				r.logins.push(name);
+				r.cursor_at_login = r.cursor.slice();
 				r.clears_before = r.clears;
 				r.passwords.push(password);
 				r.rows.push(scope.console.current_row + 1);
@@ -92,7 +93,7 @@ function run(opts)
 		},
 		js: { on_exit: function () {}, exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
 		console: {
-			term_supports: function (flag) { return !!(opts.rip && (flag & USER_RIP)); },
+			term_supports: function (flag) { return !!((opts.rip && (flag & USER_RIP)) || (opts.ansi && (flag & USER_ANSI))); },
 			max_getkey_inactivity: opts.key_limit || 300,
 			cache_sound: function () { return true; },
 			play_music: function (name, volume) { if (volume == "loud") throw new Error("Invalid volume: " + volume); if (opts.audio) r.sounds.push([name, volume]); return !!opts.audio; },
@@ -154,6 +155,8 @@ function run(opts)
 				return b === "matrix" ? opts.options : b === "logon" ? opts.logon_options : opts.login_options;
 			if (b === "rip_lib.js")
 				return load({}, js.exec_dir + "../../load/rip_lib.js");
+			if (b === "ansiterm_lib.js")
+				return { send: function (group, op, mode) { r.cursor.push([group, op, mode].join(" ")); } };
 			if (b === "menubar.js")
 				return { MenuBar: MenuBar };
 			if (b === "graphic.js")
@@ -181,6 +184,7 @@ function run(opts)
 			if (opts.idle) {
 				r.alert = js.global.matrix_idle_alert;
 				r.notice = js.global.matrix_idle_notice;
+				r.cursor_at_notice = r.cursor.slice();
 			}
 			if (!keys.length) {
 				scope.bbs.online = false;
@@ -247,6 +251,29 @@ r = run({ keys: ["r", "w"], options: { items: "login,rules,who", rules_key: "R",
 check("own item", [r.shown, r.ran, r.pauses], [["rules"], ["?mine", "who"], 1]);
 r = run({ keys: [], menu_file: "matrix" });
 check("display file in place of the drawn menu", [r.shown, r.text.indexOf("@BOX")], [["matrix"], -1]);
+
+// What a display file can test with @IFSET:JS:matrix_<name>@
+function available(opts)
+{
+	opts.keys = [];
+	run(opts);
+	return ["login", "newuser", "guest", "who", "mine"].map(function (name) { return js.global["matrix_" + name]; });
+}
+check("available", available({}).slice(0, 4), ["E", "N", "G", ""]);
+check("available: closed, no guest account", available({ settings: SYS_CLOSED, guest_exists: false }).slice(0, 4), ["E", "", "", ""]);
+check("available: own item", available({ options: { items: "login, mine", mine_key: "x", mine_exec: "?mine" } }), ["E", "", "", "", "X"]);
+check("available: requirements", available({ options: { items: "login, mine", mine_exec: "?mine", mine_requirements: "NEVER" } })[4], "");
+
+// The cursor, while the menu waits
+var cursor_off = "ext_mode clear cursor";
+var cursor_on = "ext_mode set cursor";
+r = run({ keys: ["e"], names: ["Good"], ansi: true });
+check("cursor: shown again before an item runs", [r.cursor, r.cursor_at_login], [[cursor_off, cursor_on], [cursor_off, cursor_on]]);
+check("cursor: hidden each time", run({ keys: ["w", "d"], ansi: true, options: { items: "who, hangup" } }).cursor, [cursor_off, cursor_on, cursor_off, cursor_on]);
+check("cursor: shown for the inactivity notice", run({ keys: [], ansi: true, idle: true }).cursor_at_notice, [cursor_off, cursor_on]);
+check("cursor: hide_cursor = false", run({ keys: ["d"], ansi: true, options: { hide_cursor: false } }).cursor, []);
+check("cursor: not ANSI", run({ keys: ["d"] }).cursor, []);
+check("cursor: no lightbar", run({ keys: ["d"], ansi: true, usable: false }).cursor, []);
 
 // The login form
 r = run({ keys: ["e"], names: ["Bad", "Nobody", "Good"], can_move: true });
@@ -768,6 +795,22 @@ check("cols80: image of 64 columns, margin too wide for it", beside("\x1b[6;20;1
 check("cols80: image of 80 columns", beside("\x1b[6;16;8t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
 check("cols80: image of more columns", beside("\x1b[6;12;6t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
 check("cols80: image, unknown font", beside("\x1b[6;0;0t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
+// A display file is centered on it too
+function file_widths(reply, menu_columns, opts)
+{
+	opts = opts || { menu_file: "matrix" };
+	opts.columns = 274;
+	opts.cterm_version = 0;
+	opts.font_reply_as = reply;
+	opts.menu_columns = menu_columns;
+	opts.options = { background: "bg", cols80: true };
+	font(20, 76, opts, ["/text/menu/bg.sixel"]);
+	return r.widths;
+}
+check("cols80: display file, image of 64 columns", file_widths("\x1b[6;20;10t"), [64]);
+check("cols80: display file for a wider screen", file_widths("\x1b[6;20;10t", 80), [64, 274]);
+check("cols80: display file, image of 80 columns", file_widths("\x1b[6;16;8t"), [274]);
+check("cols80: form's display file, image of 64 columns", file_widths("\x1b[6;20;10t", 0, { menu_file: "matrixlogin", keys: ["e"], names: ["Good"] })[0], 64);
 check("cols80: not an image", beside("\x1b[6;20;10t", { align: "right", margin: "0,2" }, "/text/menu/bg.bin"), "@MARGIN:0,2@");
 check("align left", /@BLOCK:LEFT@/.test(run({ keys: [], options: { align: "left" } }).text), true);
 check("align default", /@BLOCK/.test(run({ keys: [] }).text), false);

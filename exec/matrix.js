@@ -24,6 +24,7 @@ if(typeof handle_failed_login != "function")
 	load("login_lib.js");
 
 var MenuBar = load({}, "menubar.js").MenuBar;
+var ansiterm = load({}, "ansiterm_lib.js");
 var rip_lib = console.term_supports(USER_RIP) ? load({}, "rip_lib.js") : null;
 
 // The stock items. A sysop's own items need at least a <name>_menu,
@@ -65,6 +66,7 @@ function load_options()
 		hint_attr: "HB",
 		hints: true,
 		hint_row: 0,
+		hide_cursor: true,
 		buttons: false,
 		button_style: "sunken",
 		button_attr: "K7",
@@ -745,12 +747,32 @@ function restore_inactivity()
 	bbs.revert_text("CallBackWhenYoureThere");
 }
 
+var cursor_hidden = false;
+
+// (a plain list of commands has a prompt, for which the cursor is needed)
+function hide_cursor()
+{
+	if(cursor_hidden || !options.hide_cursor || !bar.usable() || (menu_box && menu_box.buttons)
+		|| !console.term_supports(USER_ANSI))
+		return;
+	ansiterm.send("ext_mode", "clear", "cursor");
+	cursor_hidden = true;
+}
+
+function show_cursor()
+{
+	if(cursor_hidden)
+		ansiterm.send("ext_mode", "set", "cursor");
+	cursor_hidden = false;
+}
+
 // Called (by the @JS@ codes above) while waiting for a key
 Object.defineProperty(js.global, "matrix_idle_alert", { configurable: true, get: function() {
 	return options.idle_sound && console.play_sound && console.play_sound(options.idle_sound) ? "" : "\x07\x07\x07";
 } });
 
 Object.defineProperty(js.global, "matrix_idle_notice", { configurable: true, get: function() {
+	show_cursor();
 	fade_out();
 	stop_music();
 	clear_screen();
@@ -1117,6 +1139,27 @@ function columns_beside_image()
 	return columns >= 40 && columns < screen_width() ? screen_width() - columns : 0;
 }
 
+// Display a menu file, centered on the image if that has fewer columns than the
+// "cols80" option does. Returns false if there's no such file
+function show_file(name)
+{
+	var mode = P_NOERROR | print_mode();
+	var columns = console.screen_columns;
+	var beside = columns_beside_image();
+	var shown = false;
+
+	if(beside) {
+		console.screen_columns = screen_width() - beside;
+		try {
+			shown = bbs.menu(name, mode, options);
+		} finally {
+			console.screen_columns = columns;
+		}
+	}
+	// (the only file may be one for a wider screen, e.g. matrix.c80.msg)
+	return shown || bbs.menu(name, mode, options);
+}
+
 // The columns to keep clear at the left and right ("margin" option, as the
 // @MARGIN@ code has them) and how many are left: all, on a narrow screen
 function area()
@@ -1218,6 +1261,10 @@ function available_items()
 	var list = [];
 	var names = String(options.items).split(",");
 
+	// For a display file's @IFSET:JS:matrix_<name>@: blank if not available
+	// (one that isn't set at all would not be blank)
+	for(var stock_name in stock_items)
+		js.global["matrix_" + stock_name] = "";
 	for(var i = 0; i < names.length; i++) {
 		var name = names[i].trim();
 		var stock = stock_items.hasOwnProperty(name) ? stock_items[name] : {};
@@ -1227,6 +1274,7 @@ function available_items()
 
 		if(!name)
 			continue;
+		js.global["matrix_" + name] = "";
 		if(name == "newuser" && (system.settings & SYS_CLOSED))
 			continue;
 		if(name == "guest" && (!options.guest || !system.matchuser(options.guest_name)))
@@ -1253,6 +1301,7 @@ function available_items()
 			continue;
 		}
 		list.push(item);
+		js.global["matrix_" + name] = item.key;
 	}
 	return list;
 }
@@ -1440,7 +1489,7 @@ function show_menu()
 		grid = button_grid(console.current_row + 1);
 	if(grid)
 		show_menu_buttons(grid);
-	else if(!file || !bbs.menu(options.menu, P_NOERROR | print_mode(), options)) {
+	else if(!file || !show_file(options.menu)) {
 		// (each item has a space on each side, and the box a border and a space)
 		menu_box = { row: console.current_row + 1, width: items_width() + 6, height: menu_height() };
 		if(options.hints && bar.usable() && hint_row()) {
@@ -1471,6 +1520,7 @@ function choose_item()
 		keys += items[i].key;
 	bar.refresh();
 	bar.restrict(keys);	// (a display file may have items that aren't available)
+	hide_cursor();
 	finish_fade_in();
 	start_music();
 	while(!item && bbs.online && !js.terminated) {
@@ -1483,6 +1533,7 @@ function choose_item()
 		else
 			item = find_item(items, key.toUpperCase());
 	}
+	show_cursor();
 	if(item && !bar.usable() && !(menu_box && menu_box.buttons)) {	// end the command prompt's line
 		if(!typed_name)
 			console.print(item.key);
@@ -1748,7 +1799,7 @@ function show_form(text)
 	if(text !== undefined && buttons_usable() && show_panel(form))
 		return form;
 	if(text === undefined)
-		bbs.menu(options.form_menu, P_NOERROR | print_mode(), options);
+		show_file(options.form_menu);
 	else
 		console.putmsg(text, print_mode());
 	if(console.current_column > 0)
@@ -2300,5 +2351,5 @@ function main()
 		disconnect();
 }
 
-js.on_exit("restore_text_rows(true); restore_palette(); restore_inactivity(); stop_music();");	// (e.g. terminated by the sysop)
+js.on_exit("show_cursor(); restore_text_rows(true); restore_palette(); restore_inactivity(); stop_music();");	// (e.g. terminated by the sysop)
 main();

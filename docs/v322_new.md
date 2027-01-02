@@ -2083,9 +2083,10 @@
   keys, text, hints and access requirements, the colors and the box are set in
   `ctrl/modopts/matrix.ini`, as are items of your own; a display file
   (`text/menu/matrix.*`; `matrixexample.msg` is a start) can replace the whole
-  menu, and a picture (`background`: a `.rip` file or a `.sixel` image where
-  supported, or a `.bin`, `.ans` or `.msg` file) can be displayed behind it
-  and the login box. Any option can differ for some callers, in a section named
+  menu, leaving out items that aren't available
+  (`@IFSET:JS:matrix_newuser@` ... `@ENDIF@`), and a picture (`background`: a
+  `.rip` file or a `.sixel` image where supported, or a `.bin`, `.ans` or
+  `.msg` file) can be displayed behind it and the login box. Any option can differ for some callers, in a section named
   for an ARS (e.g. `[RIP]`), and RIP terminals can be set to 25 or 43 rows of
   text (`text_rows`) and have buttons to click (`buttons`), in a choice of
   styles (`button_style`). The menu and
@@ -2095,6 +2096,7 @@
   of your choice (`hint_row`) and the terminal's colors adjusted to match the
   picture (`palette`), and can fade in and out (`fade_in`, `fade_out`),
   with background music or sounds (`music`) on terminals that can play them.
+  The cursor is hidden while the menu waits (`hide_cursor`).
   The login ID and password are entered in a box too (`form = false` for the
   usual prompts), with a "Fast logon" checkbox when `fast_logon` is enabled
   in `[logon]`. To use it, set SCFG->System->Loadable Modules->Login to
