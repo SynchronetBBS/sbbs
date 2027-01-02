@@ -57,6 +57,8 @@ function load_options()
 		align: "center",
 		cols80: false,
 		box: "DOUBLE",
+		padding: "",
+		form_padding: "",
 		form_width: "",
 		border_attr: "HY4",
 		title_attr: "HY4",
@@ -131,6 +133,7 @@ var typed_name = "";	// the key that began a name typed at the menu
 var retry = null;	// the name and error message to show in the login form again
 var fast_logon = false;	// the login form's checkbox is checked
 var erased = false;	// part of the background, by editing a field of the form
+var unused_margins = [];	// those already logged
 var menu_box = null;	// the size and row of the menu on the screen, see form_covers_menu()
 var message_shown = false;	// an error message, where the form's hint would be
 var over_menu = null;	// the form is to be drawn over the menu: see form_covers_menu()
@@ -1176,10 +1179,54 @@ function area()
 	var right = margin.length > 1 ? parseInt(margin[1], 10) || 0 : left;
 	var beside = columns_beside_image();
 
-	if(left < 0 || right < 0 || screen_width() - beside - left - right < 40)
+	if(left < 0 || right < 0 || screen_width() - beside - left - right < 40) {
+		warn_of_margin(left, right);
 		left = right = 0;
+	}
 	right += beside;
 	return { left: left, right: right, width: screen_width() - left - right };
+}
+
+// Log (once) that a margin isn't used, if it's not just for this narrow a screen
+function warn_of_margin(left, right)
+{
+	var margin = placement("margin");
+
+	if(left >= 0 && right >= 0 && (console.screen_columns < 80 || left + right + 40 <= screen_width()))
+		return;
+	if(unused_margins.indexOf(margin) >= 0)
+		return;
+	unused_margins.push(margin);
+	log(LOG_WARNING, "matrix: " + (placing_form ? "form_" : "") + "margin not used: " + margin
+		+ (left < 0 || right < 0 ? "" : " (leaves " + Math.max(0, screen_width() - left - right) + " columns, needs 40)"));
+}
+
+// The columns at each side of a box: its border, if it has one, and its padding
+// (the named option; blank is 'columns', and an unseen border's column)
+function side_width(option, columns)
+{
+	var padding = parseInt(options[option], 10);
+
+	if(!(padding >= 0))
+		return columns + 1;
+	return Math.min(padding, 10) + (String(options.box).toUpperCase() == "NONE" ? 0 : 1);
+}
+
+function menu_side()
+{
+	return side_width("padding", 1);
+}
+
+// (a RIPscrip panel has its own layout)
+function form_side()
+{
+	return buttons_usable() ? 3 : side_width("form_padding", 2);
+}
+
+// The @-code that begins a box with this many columns at each side
+function box_code(side)
+{
+	return "@BOX:" + options.box + (side == 2 ? "" : ":" + Math.max(0, side - 1)) + "@";
 }
 
 // The @-codes that place a box: the "margin" and "align" options
@@ -1374,6 +1421,12 @@ function items_width()
 	return width;
 }
 
+// The width of the menu's box: the items have a space at each side, in the bar
+function menu_width()
+{
+	return items_width() + 2 + menu_side() * 2;
+}
+
 // An item's text with the spaces that place it in the box ("item_align" option),
 // if it's a lightbar: the keys of a plain list stay in a column
 function aligned_item(text, width)
@@ -1401,10 +1454,11 @@ function borderless()
 	return String(options.box).toUpperCase() == "NONE" && bar.usable() && borderless_width() < area().width;
 }
 
-// (as wide, and with its items in the same columns, as a box would be)
+// (unless the "padding" option is set: as wide, and with its items in the same
+// columns, as a box would be)
 function borderless_width()
 {
-	return Math.max(items_width() + 6, options.title ? text_width(box_title()) + 10 : 0);
+	return Math.max(menu_width(), options.title ? text_width(box_title()) + 10 : 0);
 }
 
 // A box without a border: its title, if any, and its 'lines' (the text and width
@@ -1459,10 +1513,10 @@ function menu_text()
 		text += borderless_lines(items.map(function (item, i) {
 			return { text: attr_option(options.item_attr) + "@BAR:" + item.key + "@ " + aligned_item(lines[i], width) + " @BAR@"
 				, width: width + 2 };
-		}), borderless_width(), 2);
+		}), borderless_width(), menu_side());
 	else {
 		// (just before the box: other codes after them would start an indented line)
-		text += attr_option(options.border_attr) + layout_codes() + "@BOX:" + options.box + "@\r\n";
+		text += attr_option(options.border_attr) + layout_codes() + box_code(menu_side()) + "\r\n";
 		if(options.title)
 			text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
 		for(i = 0; i < items.length; i++) {
@@ -1503,7 +1557,7 @@ function show_menu()
 		show_menu_buttons(grid);
 	else if(!file || !show_file(options.menu)) {
 		// (each item has a space on each side, and the box a border and a space)
-		menu_box = { row: console.current_row + 1, width: items_width() + 6, height: menu_height() };
+		menu_box = { row: console.current_row + 1, width: menu_width(), height: menu_height() };
 		if(options.hints && bar.usable() && hint_row()) {
 			var row = console.current_row + 1;
 			console.gotoxy(indent(hint_width()) + 1, hint_row());
@@ -1776,9 +1830,9 @@ function form_label_width()
 function form_field_width()
 {
 	// (less the box's sides and padding, and the space after the label)
-	var width = Math.max(min_field_width(), (parseInt(options.form_width, 10) || 0) - form_label_width() - 7);
+	var width = Math.max(min_field_width(), (parseInt(options.form_width, 10) || 0) - form_label_width() - 1 - form_side() * 2);
 	// (and the last column)
-	return Math.max(1, Math.min(width, area().width - form_label_width() - 8));
+	return Math.max(1, Math.min(width, area().width - form_label_width() - 2 - form_side() * 2));
 }
 
 // The width of the fields, unless the form_width option makes them wider: for the
@@ -1796,7 +1850,7 @@ function min_field_width()
 // The width of the form's box
 function form_width()
 {
-	return form_label_width() + 1 + form_field_width() + 6;
+	return form_label_width() + 1 + form_field_width() + form_side() * 2;
 }
 
 // The form, as the display file (the "form_menu" option) it could be: its
@@ -1823,8 +1877,8 @@ function form_text()
 			+ "@BAR:fast@[ ] " + options.form_fast + "@BAR@"
 			, width: label_width + 5 + text_width(options.form_fast) });
 	if(form_borderless())
-		return borderless_lines(lines, form_borderless_width(), 3);
-	return attr_option(options.border_attr) + layout_codes() + "@BOX:" + options.box + ":2@\r\n"
+		return borderless_lines(lines, form_borderless_width(), form_side());
+	return attr_option(options.border_attr) + layout_codes() + box_code(form_side()) + "\r\n"
 		+ (options.title ? "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n" : "")
 		+ lines.map(function (line) { return line.text + "\r\n"; }).join("")
 		+ "@BOX:OFF@\r\n\x01n";

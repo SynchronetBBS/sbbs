@@ -19,7 +19,7 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], widths: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, cursor: [], widths: [], text: "", marks: "", hotspots: [], erased: [], printed: [] };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], widths: [], logged: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, cursor: [], widths: [], text: "", marks: "", hotspots: [], erased: [], printed: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
@@ -151,6 +151,7 @@ function run(opts)
 			yesno: function () { r.last_written = r.written[r.written.length - 1]; return !!opts.yes; }
 		},
 		print: function () {},
+		log: function (level, str) { r.logged.push(str); log(level, str); },
 		load: function (a, b) {
 			if (a === "modopts.js")
 				return b === "matrix" ? opts.options : b === "logon" ? opts.logon_options : opts.login_options;
@@ -802,6 +803,30 @@ check("form_width: no wider than the screen", form_width({ form_width: 200 }), 7
 check("form_width: within the margins", form_width({ form_width: 60, form_margin: "20,10" }), 49);
 check("form_width: input scrolls within the fields"
 	, run({ keys: ["e"], names: ["Good"], can_move: true, fields: [{ cmd: "login", x: 30, y: 5, width: 20, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 25, attr: 15 }] }).widths, [20, 25]);
+// The blank columns to the left of the menu's first item and the login box's label
+function left_columns(options)
+{
+	return run({ keys: ["e"], names: [""], can_move: true, options: options }).text.match(/(?:\r\n|@BARATTR:\w+@)(?:@RIGHT:\d+@)?(?:\x01.)*( *)(?:\x01.)*(?:@BAR:E@|Login:)/g)
+		.map(function (line) { return line.replace(/\x01./g, "").match(/ *(?=@BAR:|Login)/)[0].length; }).slice(0, 2);
+}
+function boxes(options)
+{
+	return run({ keys: ["e"], names: [""], can_move: true, options: options }).text.match(/@BOX:DOUBLE[^@]*@/g).slice(0, 2);
+}
+check("padding: default", boxes({}), ["@BOX:DOUBLE@", "@BOX:DOUBLE:2@"]);
+check("padding: none", boxes({ padding: 0, form_padding: "0" }), ["@BOX:DOUBLE:0@", "@BOX:DOUBLE:0@"]);
+check("padding: more, and not a number", boxes({ padding: 4, form_padding: "x" }), ["@BOX:DOUBLE:4@", "@BOX:DOUBLE:2@"]);
+check("padding: default without a border", left_columns({ box: "NONE", title: "" }), [2, 3]);
+check("padding: none without a border", left_columns({ box: "NONE", title: "", padding: 0, form_padding: 0 }), [0, 0]);
+check("padding: 5 without a border", left_columns({ box: "NONE", title: "", padding: 5, form_padding: 5 }), [5, 5]);
+check("form_padding: the fields are as wide", form_width({ form_padding: 0 }), 41);
+check("form_padding: form_width includes it", form_width({ form_padding: 0, form_width: 56 }), 60);
+function margin_warnings(options)
+{
+	return run({ keys: ["e"], names: [""], can_move: true, options: options }).logged.filter(function (str) { return /margin/.test(str); });
+}
+check("margin: a warning when it's not used", margin_warnings({ form_margin: "7,40" }), ["matrix: form_margin not used: 7,40 (leaves 33 columns, needs 40)"]);
+check("margin: no warning when it's used", margin_warnings({ margin: "7,0", form_margin: "0,40" }), []);
 check("form_width: not a number", form_width({ form_width: "wide" }), 41);
 r = run({ keys: ["e"], names: [""], can_move: true, options: { align: "right", margin: "0,2", row: 2, hint_row: 23, form_align: "center", form_margin: 0, form_row: 8 } });
 check("form_align, form_margin: only the form's", r.text.match(/(@MARGIN:[0-9,]+@)?(@BLOCK:[A-Z]+@)?@BOX:DOUBLE/g)
