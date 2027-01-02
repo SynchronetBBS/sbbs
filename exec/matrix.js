@@ -1040,14 +1040,16 @@ function placement(name)
 }
 
 // The screen row that's at the same place on the background, if that's an image,
-// as 'row' is with a font of the height that the options were chosen for
-function image_row(row)
+// as 'row' is with a font of the height that the options were chosen for.
+// 'above': no part of it is to be lower than that (e.g. on a frame at the bottom)
+function image_row(row, above)
 {
 	var height = parseInt(options.background_font_height, 10) || 0;
 
 	if(row < 2 || height < 1 || !get_background(placing_form ? form_background() : options.background).sixel)
 		return row;
-	return Math.round((row - 1) * height / (get_font_size().height || height)) + 1;
+	var ratio = height / (get_font_size().height || height);
+	return above ? Math.max(1, Math.floor(row * ratio)) : Math.round((row - 1) * ratio) + 1;
 }
 
 // The "row" option as a screen row, if it isn't negative
@@ -1143,7 +1145,7 @@ function hint_row()
 	if(row < 0)
 		row += console.screen_rows + 1;
 	else
-		row = image_row(row);
+		row = image_row(row, /* above: */true);
 	return Math.max(1, Math.min(row, console.screen_rows));
 }
 
