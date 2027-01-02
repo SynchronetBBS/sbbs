@@ -2646,6 +2646,12 @@ static bool ar_exp(scfg_t* cfg, uchar **ptrptr, user_t* user, client_t* client)
 				else
 					result = !not;
 				break;
+			case AR_COLOR:
+				if (user == NULL || !(user->misc & COLOR))
+					result = not;
+				else
+					result = !not;
+				break;
 			case AR_PETSCII:
 				if (user == NULL || (user->misc & CHARSET_FLAGS) != CHARSET_PETSCII)
 					result = not;

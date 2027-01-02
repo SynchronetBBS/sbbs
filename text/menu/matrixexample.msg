@@ -6,12 +6,11 @@
 nhy@BBS@
 nc@LOCATION@
 
-@ALIGN:LEFT@nb@BOX:SHADOW:2@
+@ALIGN:LEFT@nb@BOX:SHADOW@
 @BOX:HEAD:CENTER@hwWelcome
-n@BAR:E@ hyEncxisting user      @BAR@
-n@BAR:N@ hyNncew user           @BAR@
-n@BAR:G@ hyGncuest              @BAR@
-
-n@BAR:D@ hyDncisconnect         @BAR@
+n@BAR:E@ hyEncxisting user @BAR@
+@IFSET:JS:matrix_newuser@n@BAR:N@ hyNncew user      @BAR@
+@ENDIF@@IFSET:JS:matrix_guest@n@BAR:G@ hyGncuest         @BAR@
+@ENDIF@n@BAR:D@ hyDncisconnect    @BAR@
 @BOX:OFF@
 @ALIGN:CENTER@nhb@HINTHERE|C39@n

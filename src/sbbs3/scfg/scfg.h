@@ -103,6 +103,7 @@
 		"QUIET             Quiet mode\n"                                              \
 		"LOCAL      $G     Local logon (no remote user)\n"                            \
 		"ANSI       $[     ANSI terminal\n"                                           \
+		"COLOR             Terminal color is enabled\n"                               \
 		"RIP        $*     RIPscrip terminal\n"                                       \
 		"SOUND             Terminal plays sounds and the user allows them\n"          \
 		"MOUSE             Terminal supports mouse hot-spots\n"                       \

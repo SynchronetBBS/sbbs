@@ -2,6 +2,8 @@
 // a typed name does (ctrl/modopts/matrix.ini)
 
 require("sbbsdefs.js", "SYS_CLOSED");
+require("userdefs.js", "USER_RIP");
+require("key_defs.js", "KEY_UP");
 
 var failures = [];
 
@@ -17,7 +19,7 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [], printed: [] };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, cursor: [], widths: [], text: "", marks: "", hotspots: [], erased: [], printed: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
@@ -31,11 +33,12 @@ function run(opts)
 			nodesync: function () {},
 			compare_ars: function (ars) { return ars !== "NEVER"; },
 			menu_exists: function (name) { return name === opts.menu_file; },
-			menu: function (name) { r.shown.push(name); return true; },
+			menu: function (name) { r.shown.push(name); r.widths.push(scope.console.screen_columns); return !(scope.console.screen_columns < opts.menu_columns); },
 			exec: function (cmd) { r.ran.push(cmd); },
 			expand_atcodes: function (str) { return str; },
 			login: function (name, prompt, password) {
 				r.logins.push(name);
+				r.cursor_at_login = r.cursor.slice();
 				r.clears_before = r.clears;
 				r.passwords.push(password);
 				r.rows.push(scope.console.current_row + 1);
@@ -56,7 +59,7 @@ function run(opts)
 			replace_text: function (id, text) { r.replaced[id] = text; },
 			revert_text: function (id) { delete r.replaced[id]; },
 			newuser: function () { r.newuser++; return !!opts.newuser_ok; },
-			logon: function () { r.logged_on = true; r.limits.push([scope.console.max_getkey_inactivity, scope.console.max_socket_inactivity]); r.replaced_at_logon = Object.keys(r.replaced).length; throw "exit"; },
+			logon: function () { r.logged_on = true; r.screen_rows_at_logon = scope.console.screen_rows; r.limits.push([scope.console.max_getkey_inactivity, scope.console.max_socket_inactivity]); r.replaced_at_logon = Object.keys(r.replaced).length; throw "exit"; },
 			hangup: function () { r.hung_up = true; scope.bbs.online = false; },
 			whos_online: function () { r.ran.push("who"); },
 			logline: function () {}
@@ -90,6 +93,7 @@ function run(opts)
 		},
 		js: { on_exit: function () {}, exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
 		console: {
+			term_supports: function (flag) { return !!((opts.rip && (flag & USER_RIP)) || (opts.ansi && (flag & USER_ANSI))); },
 			max_getkey_inactivity: opts.key_limit || 300,
 			cache_sound: function () { return true; },
 			play_music: function (name, volume) { if (volume == "loud") throw new Error("Invalid volume: " + volume); if (opts.audio) r.sounds.push([name, volume]); return !!opts.audio; },
@@ -149,6 +153,10 @@ function run(opts)
 		load: function (a, b) {
 			if (a === "modopts.js")
 				return b === "matrix" ? opts.options : b === "logon" ? opts.logon_options : opts.login_options;
+			if (b === "rip_lib.js")
+				return load({}, js.exec_dir + "../../load/rip_lib.js");
+			if (b === "ansiterm_lib.js")
+				return { send: function (group, op, mode) { r.cursor.push([group, op, mode].join(" ")); } };
 			if (b === "menubar.js")
 				return { MenuBar: MenuBar };
 			if (b === "graphic.js")
@@ -176,6 +184,7 @@ function run(opts)
 			if (opts.idle) {
 				r.alert = js.global.matrix_idle_alert;
 				r.notice = js.global.matrix_idle_notice;
+				r.cursor_at_notice = r.cursor.slice();
 			}
 			if (!keys.length) {
 				scope.bbs.online = false;
@@ -242,6 +251,29 @@ r = run({ keys: ["r", "w"], options: { items: "login,rules,who", rules_key: "R",
 check("own item", [r.shown, r.ran, r.pauses], [["rules"], ["?mine", "who"], 1]);
 r = run({ keys: [], menu_file: "matrix" });
 check("display file in place of the drawn menu", [r.shown, r.text.indexOf("@BOX")], [["matrix"], -1]);
+
+// What a display file can test with @IFSET:JS:matrix_<name>@
+function available(opts)
+{
+	opts.keys = [];
+	run(opts);
+	return ["login", "newuser", "guest", "who", "mine"].map(function (name) { return js.global["matrix_" + name]; });
+}
+check("available", available({}).slice(0, 4), ["E", "N", "G", ""]);
+check("available: closed, no guest account", available({ settings: SYS_CLOSED, guest_exists: false }).slice(0, 4), ["E", "", "", ""]);
+check("available: own item", available({ options: { items: "login, mine", mine_key: "x", mine_exec: "?mine" } }), ["E", "", "", "", "X"]);
+check("available: requirements", available({ options: { items: "login, mine", mine_exec: "?mine", mine_requirements: "NEVER" } })[4], "");
+
+// The cursor, while the menu waits
+var cursor_off = "ext_mode clear cursor";
+var cursor_on = "ext_mode set cursor";
+r = run({ keys: ["e"], names: ["Good"], ansi: true });
+check("cursor: shown again before an item runs", [r.cursor, r.cursor_at_login], [[cursor_off, cursor_on], [cursor_off, cursor_on]]);
+check("cursor: hidden each time", run({ keys: ["w", "d"], ansi: true, options: { items: "who, hangup" } }).cursor, [cursor_off, cursor_on, cursor_off, cursor_on]);
+check("cursor: shown for the inactivity notice", run({ keys: [], ansi: true, idle: true }).cursor_at_notice, [cursor_off, cursor_on]);
+check("cursor: hide_cursor = false", run({ keys: ["d"], ansi: true, options: { hide_cursor: false } }).cursor, []);
+check("cursor: not ANSI", run({ keys: ["d"] }).cursor, []);
+check("cursor: no lightbar", run({ keys: ["d"], ansi: true, usable: false }).cursor, []);
 
 // The login form
 r = run({ keys: ["e"], names: ["Bad", "Nobody", "Good"], can_move: true });
@@ -428,7 +460,10 @@ function files(names)
 {
 	var list = {};
 	names.forEach(function (name) {
-		list[name] = /sixel$/.test(name) ? "junk" + image + "junk" : new Array(80 * 2 * 23 + 1).join(" ");
+		if (/rip$/.test(name))
+			list[name] = "!|1K|w0010271610|c08|L00001111\r\n\x1aSAUCE00|w";
+		else
+			list[name] = /sixel$/.test(name) ? "junk" + image + "junk" : new Array(80 * 2 * 23 + 1).join(" ");
 	});
 	return list;
 }
@@ -440,6 +475,153 @@ function bg(opts, names)
 	opts.options = opts.options || { background: "bg" };
 	return run(opts);
 }
+// RIPscrip: with a text window of the whole screen, in place of the file's own
+var all_pictures = ["/text/menu/bg.rip", "/text/menu/bg.sixel", "/text/menu/bg.bin"];
+function rip_picture(window)
+{
+	return "!|w0000" + window + "|v0000HR9P|E\r\n!|1K|c08|L00001111\r\n\r\n\x1b[H";
+}
+r = bg({ rip: true, sixel: true, rows: 43 }, all_pictures);
+check("background: RIP", [r.written, r.drawn], [[rip_picture("271610")], []]);
+check("background: RIP, 25 rows", bg({ rip: true, rows: 25 }, all_pictures).written, [rip_picture("270O12")]);
+check("background: RIP, not the terminal", bg({ sixel: true }, all_pictures).written, [image + "\x1b[H"]);
+check("background: RIP terminal, no such file", bg({ rip: true, sixel: true }, ["/text/menu/bg.sixel"]).written, [image + "\x1b[H"]);
+r = bg({ rip: true, rows: 43, options: { background: "b*", items: "hangup" } }, ["/text/menu/bg.rip", "/text/menu/bx.sixel"]);
+check("background: RIP, by wildcard", r.written, [rip_picture("271610")]);
+r = bg({ rip: true, sixel: true, options: { background: "b*", items: "hangup" } }, ["/text/menu/bg.sixel"]);
+check("background: image, by wildcard, on a RIP terminal", r.written, [image + "\x1b[H"]);
+r = bg({ rip: true, rows: 43, keys: ["e"], names: ["Good"], options: { background: "bg", items: "login, hangup" } }, all_pictures);
+check("background: RIP, not sent again for a form that covers the menu", r.written.length, 1);
+r = bg({ rip: true, rows: 43, keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW], options: { background: "bg", items: "login, hangup" } }, all_pictures);
+check("background: RIP, sent again after editing", r.written.length, 2);
+
+// The RIPscrip terminal's text window (and font), other than with the picture
+function windows(opts)
+{
+	opts.rip = opts.rip !== false;
+	opts.rows = opts.rows || 43;
+	opts.options = opts.options || {};
+	if (opts.options.text_rows === undefined)
+		opts.options.text_rows = 25;
+	opts.options.background = "bg";
+	r = bg(opts, all_pictures);
+	return r.written.map(function (str) {
+		var match = str.match(/^!\|w0000(.{6})(.*)/);
+		return match ? match[1] + (match[2] ? " picture" : "") : "";
+	}).filter(String);
+}
+check("text_rows: restored at log on", windows({ keys: ["e"], names: ["Good"] }), ["270O12", "270O12 picture", "270O12 picture", "271610"]);
+check("text_rows: logged on with the original rows", [r.logged_on, r.screen_rows_at_logon], [true, 43]);
+check("text_rows: restored before disconnecting", windows({ keys: ["d"] }), ["270O12", "270O12 picture", "271610"]);
+check("text_rows: each time the menu is displayed", windows({ keys: ["n", "d"] }), ["270O12", "270O12 picture", "271610", "270O12", "270O12 picture", "271610"]);
+check("text_rows: already that many", windows({ keys: ["d"], rows: 25 }), ["270O12 picture"]);
+check("text_rows: not by default", windows({ keys: ["d"], options: { text_rows: 0 } }), ["271610 picture"]);
+check("text_rows: with a status line", windows({ keys: ["d"], rows: 42 }), ["270N12", "270N12 picture", "271510"]);
+check("text_rows: already that many, with a status line", windows({ keys: ["d"], rows: 24 }), ["270N12 picture"]);
+check("text_rows: invalid", windows({ keys: ["d"], options: { text_rows: 30 } }), ["271610 picture"]);
+check("text_rows: not a RIP terminal", windows({ keys: ["d"], rip: false }), []);
+
+// RIPscrip buttons
+function buttons(opts)
+{
+	opts.rip = opts.rip !== false;
+	opts.can_move = true;
+	opts.rows = opts.rows || 25;
+	opts.keys = opts.keys || [];
+	opts.options = opts.options || {};
+	if (opts.options.buttons === undefined)
+		opts.options.buttons = true;
+	opts.options.row = opts.options.row || 18;
+	opts.options.hint_row = opts.options.hint_row || 25;
+	opts.options.header = "";
+	r = run(opts);
+	r.sent = r.written.join("");
+	// what each button sends
+	r.buttons = (r.sent.match(/\|1U.*/g) || []).map(function (str) { return str.split("<>").slice(1); });
+	r.boxes = r.text.split("@BOX:" + "DOUBLE").length - 1;
+	return r;
+}
+var menu_buttons = [["Existing User Account", "E"], ["New User Account", "N"], ["Guest User Account", "G"], ["Disconnect", "D"]];
+var form_buttons = [["Log on", "^M"], ["Cancel", "^["]];
+buttons({});
+check("buttons: menu", [r.buttons, r.boxes, r.menus], [menu_buttons, 0, ["ENGD"]]);
+check("buttons: 2 columns, above the hint", r.sent.match(/\|1U.{8}/g), ["|1U3C6U8N7H", "|1U946UEF7H", "|1U3C7U8N8H", "|1U947UEF8H"]);
+function hint(r)	// the last one displayed
+{
+	return r.printed.filter(function (args) { return args[1] === 25; }).pop()[2].replace(/\x01./g, "").trim();
+}
+check("buttons: default item's hint", hint(r), "Log on with your user name and password");
+[["\t"], [KEY_RIGHT], [KEY_DOWN, KEY_RIGHT, KEY_UP], [KEY_END, KEY_RIGHT, "\t", "\t"]].forEach(function (keys) {
+	buttons({ keys: keys });
+	check("buttons: moved to another by " + JSON.stringify(keys), hint(r), "Create an account on this BBS");
+});
+check("buttons: Enter chooses it", buttons({ keys: ["\t", "\r"] }).newuser, 1);
+check("buttons: Enter chooses the default item", buttons({ keys: ["\r"], names: ["Good"] }).logins, ["Good"]);
+check("buttons: no keys to move, no lightbar", [buttons({ keys: ["\t", "\r"], names: ["Good"], options: { lightbar: false } }).logins, r.sent.indexOf("|R") < 0], [["Good"], true]);
+buttons({});
+// A style's flags (but those of them all: 3330) and bevel, and if the marked button's
+// outline is clear of the groove
+function style(options)
+{
+	buttons({ options: options || {} });
+	var def = r.sent.match(/\|1B.{6}(.{4})(..)(..)/);
+	var outline = r.sent.match(/\|R(..)/)[1];
+	return [parseInt(def[1], 36) - 3330, parseInt(def[2], 36), parseInt(def[3], 36), parseInt(outline, 36) - parseInt("3C", 36)];
+}
+check("button_style: default", style(), [32768, 0, 0, 4]);
+check("button_style: sunken", style({ button_style: "Sunken", button_attr: "HY1" }), [32768, 0, 14, 4]);
+check("button_style: raised", style({ button_style: "raised" }), [512 | 16, 2, 0, 4]);
+check("button_style: thick", style({ button_style: "thick", button_attr: "HW1" }), [512 | 32, 4, 15, 4]);
+check("button_style: chisel", style({ button_style: "chisel", button_attr: "HY1" }), [512 | 16 | 8 | 32, 1, 14, 5]);
+check("button_style: stock", style({ button_style: "stock", button_attr: "HY1" }), [32768 | 512 | 16 | 32, 1, 14, 4]);
+check("button_style: flat", style({ button_style: "flat", button_attr: "HW4" }), [0, 0, 15, 4]);
+check("button_style: invalid", style({ button_style: "toString" }), [32768, 0, 0, 4]);
+buttons({});
+check("buttons: each command in the first column", r.sent.replace(/!\|[^\r]*\r\n/g, ""), "");
+buttons({ keys: ["e"], names: ["Good"] });
+check("buttons: form", [r.buttons, r.logins, r.passwords, r.boxes], [menu_buttons.concat(form_buttons), ["Good"], ["PW"], 0]);
+check("buttons: form doesn't clear the screen", r.clears_before, 1);
+check("buttons: Tab is sent to the BBS, then as it was", r.sent.match(/\$TAB\w+/g), ["$TABOFF", "$TABOFF", "$TABON"]);
+check("buttons: none left at log on", r.sent.lastIndexOf("|1K") > r.sent.lastIndexOf("|1U"), true);
+buttons({ keys: ["d"] });
+check("buttons: none left when disconnected", [r.hung_up, r.sent.lastIndexOf("|1K") > r.sent.lastIndexOf("|1U")], [true, true]);
+buttons({ keys: ["e", "d"], names: [CON_ESC] });
+check("buttons: Cancel", [r.buttons, r.logins], [menu_buttons.concat(form_buttons, menu_buttons), []]);
+buttons({ keys: ["e"], names: ["Good"], passwords: [CON_REDRAW, "PW"], logon_options: { fast_logon: true } });
+check("buttons: checkbox clicked", [r.logins, /\|1M00.{15}\^R/.test(r.sent)], [["!Good"], true]);
+buttons({ keys: ["e"], names: ["Bad", "Good"] });
+function panel_error()
+{
+	return r.printed.filter(function (args) { return String(args[2]).trim() === "<InvalidLogon>"; })[0];
+}
+check("buttons: error message in the panel", panel_error().slice(1, 3), [18, " <InvalidLogon> "]);
+buttons({ keys: ["e"], names: ["Bad", "Good"], options: { form_error_row: 15 } });
+check("buttons: error message on its own row", panel_error(), [33, 15, " <InvalidLogon> "]);
+buttons({ keys: ["e"], names: ["Bad", "Good"], options: { buttons: false, row: 5, form_error_row: 15 } });
+check("text form: error message on its own row", [panel_error(), r.logins], [[33, 15, " <InvalidLogon> "], ["Bad", "Good"]]);
+buttons({ keys: ["e"], names: ["Bad", "Good"], options: { form_error_row: 25 } });
+check("form_error_row: not on the last row", panel_error()[1], 18);
+buttons({ options: { items: "login,a,hangup", a_key: "^", a_text: "A|B!", a_menu: "a" } });
+check("buttons: special characters", r.buttons[1], ["A\\|B\\!", ""]);
+buttons({ options: { mouse: false } });
+check("buttons: mouse = false", parseInt(r.sent.match(/\|1B.{6}(.{4})/)[1], 36) & 1024, 0);
+check("buttons: below other text, in 1 column", buttons({ options: { row: 5 } }).sent.match(/\|1U.{4}/g).map(function (str) { return str.substr(3, 2); }), ["68", "68", "68", "68"]);
+check("buttons: no room: a text menu", [buttons({ options: { row: 23 } }).buttons, r.boxes], [[], 1]);
+check("buttons: no room: a text form", [buttons({ keys: ["e"], names: ["Good"], options: { row: 20 } }).logins, r.text.indexOf("@BAR:login@") > 0], [["Good"], true]);
+// (the hint is on row 24 then: the panel must end above its 322nd pixel)
+function panel(rows)
+{
+	buttons({ keys: ["e"], names: ["Good"], rows: rows });
+	return [parseInt(r.sent.match(/\|B.{6}(..)/)[1], 36), r.moves.some(function (at) { return at[1] === 21; }), r.buttons.length];
+}
+check("buttons: panel", panel(25), [329, true, 6]);
+check("buttons: smaller panel, with a status line", panel(24), [315, false, 6]);
+check("buttons: from the bottom", [buttons({ keys: ["e"], names: ["Good"], rows: 43, options: { row: -1, hint_row: 43 } }).buttons.length, r.logins], [6, ["Good"]]);
+[{ rip: false }, { options: { buttons: false } }, { columns: 132 }, { options: { hotkeys: false } }, { options: { clear: false } }].forEach(function (opts) {
+	check("buttons: not for " + JSON.stringify(opts), [buttons(opts).buttons, r.boxes], [[], 1]);
+});
+check("buttons: not for a display file", [buttons({ menu_file: "matrix" }).buttons, r.shown], [[], ["matrix"]]);
+
 r = bg({ sixel: true }, ["/text/menu/bg.sixel", "/text/menu/bg.bin"]);
 check("background: image only, then home", [r.written, r.drawn], [[image + "\x1b[H"], []]);
 check("background: image cut off by SyncTERM, not scrolled"
@@ -478,6 +660,8 @@ function font(height, rows, opts, names)
 	opts.rows = rows;
 	if (height)
 		opts.font_reply = opts.cterm_version ? "\x1b[=3;" + height + ";8n" : "\x1b[6;" + height + ";8t";
+	if (opts.font_reply_as)
+		opts.font_reply = opts.font_reply_as;
 	opts.keys = opts.keys || [];
 	opts.can_move = true;
 	opts.files = {};
@@ -490,11 +674,11 @@ function font(height, rows, opts, names)
 }
 check("font: 16 pixels", font(16, 24, {}), ["image", [2, 23, 2]]);
 check("font: asked for once", r.font_query, "\x1b[=3n\x1b[5n");
-check("font: 8 pixels", font(8, 59, {}), ["image", [3, 45, 3]]);
-check("font: not SyncTERM", [font(8, 59, { cterm_version: 0 }), r.font_query], [["image", [3, 45, 3]], "\x1b[16t\x1b[5n"]);
-check("font: taller", font(32, 24, {}), ["image", [2, 12, 2]]);
+check("font: 8 pixels", font(8, 59, {}), ["image", [3, 46, 3]]);
+check("font: not SyncTERM", [font(8, 59, { cterm_version: 0 }), r.font_query], [["image", [3, 46, 3]], "\x1b[16t\x1b[5n"]);
+check("font: taller", font(32, 24, {}), ["image", [2, 11, 2]]);
 check("font: unknown", font(0, 59, {}), ["image", [2, 23, 2]]);
-check("font: typed ahead", [font(8, 59, { typed: "ab" }), r.unget], [["image", [3, 45, 3]], "ab"]);
+check("font: typed ahead", [font(8, 59, { typed: "ab" }), r.unget], [["image", [3, 46, 3]], "ab"]);
 check("font: rows not adjusted", font(8, 59, { options: { background: "bg", row: 2, hint_row: 23, background_font_height: 0 } }), ["image", [2, 23, 2]]);
 check("font: from the bottom of the screen", font(8, 59, { options: { background: "bg", row: 2, hint_row: -1 } }), ["image", [3, 59, 3]]);
 check("font: image cut off by less than a row", font(14, 27, {}), ["image", [2, 26, 2]]);
@@ -502,7 +686,7 @@ check("font: image larger than the screen", font(8, 42, {}), ["bin", [2, 23, 2]]
 check("font: larger, and the only file", font(8, 42, {}, ["/text/menu/bg.sixel"])[0], "image");
 check("font: wider than the screen", font(16, 24, { columns: 40 })[0], "bin");
 check("font: not asked for without an image", font(8, 59, {}, ["/text/menu/bg.bin"]).concat(r.font_query), ["bin", [2, 23, 2], undefined]);
-check("font: form on the image", [font(8, 59, { keys: ["e"], names: ["Good"] }), r.logins], [["image", [3, 45, 3]], ["Good"]]);
+check("font: form on the image", [font(8, 59, { keys: ["e"], names: ["Good"] }), r.logins], [["image", [3, 46, 3]], ["Good"]]);
 
 r = bg({}, ["/text/menu/bg.sixel", "/text/menu/bg.bin"]);
 check("background: no Sixel support", [r.written, r.drawn], [[], [["/text/menu/bg.bin", 1, 1, 80, 23]]]);
@@ -525,8 +709,20 @@ r = bg({ keys: ["e"], names: ["Good"], options: { background: "bg", form_backgro
 check("form_background: none", [r.drawn.length, r.logins], [1, ["Good"]]);
 r = run({ keys: [], can_move: true, options: { align: "right", margin: "0,2" } }).text;
 check("align right", /@MARGIN:0,2@@BLOCK:RIGHT@@BOX:/.test(r), true);
-// (from modopts.ini, a negative number is a string) 4 items, the box, a hint and the cursor's row
-check("row from the bottom", run({ keys: [], can_move: true, options: { row: "-1" } }).moves[0], [1, 17]);
+// (from modopts.ini, a negative number is a string) 4 items, the box and a hint
+function top_row(options)
+{
+	return run({ keys: [], can_move: true, options: options }).moves[0];
+}
+check("row from the bottom", top_row({ row: "-1" }), [1, 18]);
+check("row from the bottom: without hints", top_row({ row: "-1", hints: false }), [1, 19]);
+check("row from the bottom: a row for the footer", top_row({ row: "-1", footer: "x" }), [1, 17]);
+check("row from the bottom: a row for the prompts, not cleared", top_row({ row: "-1", clear: false }), [1, 17]);
+check("box: NONE has a row for the title only", top_row({ row: "-1", hints: false, box: "none" }), [1, 20]);
+check("box: NONE without a title", top_row({ row: "-1", hints: false, box: "NONE", title: "" }), [1, 21]);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, options: { box: "NONE" } });
+check("box: NONE is for the form only", [/@BOX:NONE@/.test(r.text), /@BOX:NONE:2@/.test(r.text), r.logins], [false, true, ["Good"]]);
+check("box: NONE without a lightbar", /@BOX:NONE@/.test(run({ keys: [], can_move: true, options: { box: "NONE", lightbar: false } }).text), true);
 check("row", run({ keys: [], can_move: true, options: { row: 5 } }).moves[0], [1, 5]);
 r = run({ keys: [], can_move: true, options: { hint_row: "-1" } });
 check("hint_row: on the last row, then back for the box", [r.moves.slice(-2), r.text.indexOf("@HINTHERE") < r.text.indexOf("@BOX:"), /@POS:/.test(r.text)], [[[21, 24], [1, 10]], true, false]);
@@ -551,7 +747,7 @@ function erased(opts)
 	return run(opts).erased;
 }
 check("menu taller than the form: the rest erased", erased({}), [14, 15]);
-check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [17, 18]);
+check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [18, 23]);
 check("menu taller than the form with a checkbox", erased({ logon_options: { fast_logon: true } }), [15]);
 check("menu no taller than the form", erased({ options: { items: "login, hangup" } }), []);
 r = bg({ keys: ["e"], names: ["Good"], fields: [ { cmd: "login", x: 30, y: 2, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 3, width: 40, attr: 15 } ] }
@@ -584,8 +780,56 @@ check("wide screen: picture centered, hint at the right", wide({ align: "right",
 check("cols80: all as on 80 columns", wide({ align: "right", margin: "0,2", cols80: true }), [1, narrow[1], true]);
 check("cols80: centered", wide({ cols80: true })[1], wide({}, 80)[1]);
 check("cols80: a narrower screen", wide({ cols80: true }, 60)[1], wide({}, 60)[1]);
+// An image that covers fewer than 80 columns, as in Windows Terminal (640 pixels, at 10 each)
+function beside(reply, options, name)
+{
+	options.background = "bg";
+	options.cols80 = true;
+	font(20, 76, { columns: 274, cterm_version: 0, font_reply_as: reply, options: options }, [name || "/text/menu/bg.sixel"]);
+	return (r.text.match(/@MARGIN:[0-9,]+@/) || [""])[0];
+}
+check("cols80: image of 64 columns", beside("\x1b[6;20;10t", { align: "right", margin: "0,2", hint_row: 23 }), "@MARGIN:0,18@");
+check("cols80: image of 64 columns, hint", r.moves.filter(function (move) { return move[1] == 18; })[0], [24, 18]);
+check("cols80: image of 64 columns, centered", beside("\x1b[6;20;10t", {}), "@MARGIN:0,16@");
+check("cols80: image of 64 columns, margin too wide for it", beside("\x1b[6;20;10t", { margin: "30,0" }), "@MARGIN:0,16@");
+check("cols80: image of 80 columns", beside("\x1b[6;16;8t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
+check("cols80: image of more columns", beside("\x1b[6;12;6t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
+check("cols80: image, unknown font", beside("\x1b[6;0;0t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
+// A display file is centered on it too
+function file_widths(reply, menu_columns, opts)
+{
+	opts = opts || { menu_file: "matrix" };
+	opts.columns = 274;
+	opts.cterm_version = 0;
+	opts.font_reply_as = reply;
+	opts.menu_columns = menu_columns;
+	opts.options = { background: "bg", cols80: true };
+	font(20, 76, opts, ["/text/menu/bg.sixel"]);
+	return r.widths;
+}
+check("cols80: display file, image of 64 columns", file_widths("\x1b[6;20;10t"), [64]);
+check("cols80: display file for a wider screen", file_widths("\x1b[6;20;10t", 80), [64, 274]);
+check("cols80: display file, image of 80 columns", file_widths("\x1b[6;16;8t"), [274]);
+check("cols80: form's display file, image of 64 columns", file_widths("\x1b[6;20;10t", 0, { menu_file: "matrixlogin", keys: ["e"], names: ["Good"] })[0], 64);
+check("cols80: not an image", beside("\x1b[6;20;10t", { align: "right", margin: "0,2" }, "/text/menu/bg.bin"), "@MARGIN:0,2@");
 check("align left", /@BLOCK:LEFT@/.test(run({ keys: [], options: { align: "left" } }).text), true);
 check("align default", /@BLOCK/.test(run({ keys: [] }).text), false);
+
+// The items' text within the box
+function item_rows(align, usable)
+{
+	var opts = { items: "login, hangup", login_text: "Existing", hangup_text: "Bye" };
+	if (align !== undefined)
+		opts.item_align = align;
+	return run({ keys: [], usable: usable, options: opts }).text.match(/@BAR:.@.*?@BAR@/g).map(function (row) {
+		return row.replace(/@BAR(:.)?@/g, "").replace(/\x01./g, "");
+	});
+}
+check("item_align default", item_rows(), [" Existing ", " Bye      "]);
+check("item_align left", item_rows("left"), [" Existing ", " Bye      "]);
+check("item_align center", item_rows("center"), [" Existing ", "   Bye    "]);
+check("item_align right", item_rows("RIGHT"), [" Existing ", "      Bye "]);
+check("item_align without a lightbar: not used", item_rows("center", false), item_rows("left", false));
 check("margin", /@MARGIN:30,0@/.test(run({ keys: [], options: { margin: "30,0" } }).text), true);
 check("margin: too wide for the screen", /@MARGIN/.test(run({ keys: [], options: { margin: 30 } }).text), false);
 

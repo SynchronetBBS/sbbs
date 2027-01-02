@@ -525,9 +525,8 @@ function Messagemenu()
 		 format_opt("Search For |Text in Messages",width,true)
 		,"T",width
 	);
-	this.add("|Post In "+msg_area.grp_list[bbs.curgrp].sub_list[bbs.cursub].name,"P",width,undefined,undefined,bbs.compare_ars("REST P"));
-	if (!msg_area.grp_list[bbs.curgrp].sub_list[bbs.cursub].can_post)
-		this.items[6].disabed=true;
+	this.add("|Post In "+msg_area.grp_list[bbs.curgrp].sub_list[bbs.cursub].name,"P",width,undefined,undefined,
+		bbs.compare_ars("REST P") || !msg_area.grp_list[bbs.curgrp].sub_list[bbs.cursub].can_post);
 	this.add("Read/Post |Auto-Message","A",width);
 	this.add("|QWK Packet Transfer Menu","Q",width);
 	this.add("|View Information on Sub","V",width);
@@ -1060,6 +1059,33 @@ function main_left()
 		next_key='';
 }
 
+// Search the current directory, then its library, then the other libraries.
+function view_file(spec, info)
+{
+	function list(dir) {
+		if(info)
+			return bbs.list_file_info(dir.number,spec,FI_INFO);
+		return bbs.list_files(dir.number,spec,FL_VIEW);
+	}
+
+	var libs=file_area.lib_list;
+	var dirs=libs[bbs.curlib].dir_list;
+	if(list(dirs[bbs.curdir]) || (info && spec==='*'))
+		return;
+	console.putmsg(bbs.text(SearchingAllDirs));
+	for(var i=0; i<dirs.length; i++)
+		if(i!=bbs.curdir && list(dirs[i]))
+			return;
+	console.putmsg(bbs.text(SearchingAllLibs));
+	for(i=0; i<libs.length; i++) {
+		if(i==bbs.curlib)
+			continue;
+		for(var j=0; j<libs[i].dir_list.length; j++)
+			if(list(libs[i].dir_list[j]))
+				return;
+	}
+}
+
 /*
  * Displays and handles the file menu
  */
@@ -1120,9 +1146,7 @@ function show_filemenu()
 							i=0;
 							j=0;
 							if(file_area.lib_list.length>1) {
-								if(file_exists(system.text_dir+"menu/libs.*"))
-									bbs.menu("libs");
-								else {
+								if(!bbs.menu("libs",P_NOERROR)) {
 									console.putmsg(bbs.text(CfgLibLstHdr),P_SAVEATR);
 									for(i=0; i<file_area.lib_list.length; i++) {
 										if(i==bbs.curlib)
@@ -1147,9 +1171,7 @@ function show_filemenu()
 									j--;
 							}
 							bbs.curlib=j;
-							if(file_exists(system.text_dir+"menu/dirs"+(bbs.curlib+1)))
-								bbs.menu("dirs"+(bbs.curlib+1));
-							else {
+							if(!bbs.menu("dirs"+(bbs.curlib+1),P_NOERROR)) {
 								console.line_counter=0;
 								 console.clear();
 								 console.putmsg(format(bbs.text(DirLstHdr), file_area.lib_list[j].description),P_SAVEATR);
@@ -1231,7 +1253,9 @@ function show_filemenu()
 						case 'N':
 							// ToDo: Don't clear screen here, just do one line
 							menu_opt(function() {
-								bbs.new_file_time=bbs.get_newscantime(bbs.new_file_time);
+								var new_time=bbs.get_newscantime(bbs.new_file_time);
+								if(new_time!=null)
+									bbs.new_file_time=new_time;
 							});
 							break;
 						case KEY_RIGHT:
@@ -1272,6 +1296,8 @@ function show_filemenu()
 							menu_opt(function() {
 								console.putmsg("\r\nchSearch for Filename(s) (All)\r\n");
 								var spec=bbs.get_filespec();
+								if(spec==null)
+									return;
 								for(i=0; i<file_area.lib_list.length; i++) {
 									for(j=0;j<file_area.lib_list[i].dir_list.length;j++)
 										if(bbs.list_files(file_area.lib_list[i].dir_list[j].number,spec,0)<0)
@@ -1285,6 +1311,8 @@ function show_filemenu()
 							menu_opt(function() {
 								console.putmsg("\r\nchSearch for Filename(s) (Lib)\r\n");
 								var spec=bbs.get_filespec();
+								if(spec==null)
+									return;
 								for(j=0;j<file_area.lib_list[bbs.curlib].dir_list.length;j++)
 									if(bbs.list_files(file_area.lib_list[bbs.curlib].dir_list[j].number,spec,0)<0)
 										break;
@@ -1296,6 +1324,8 @@ function show_filemenu()
 							menu_opt(function() {
 								console.putmsg("\r\nchSearch for Filename(s) (Dir)\r\n");
 								var spec=bbs.get_filespec();
+								if(spec==null)
+									return;
 								bbs.list_files(file_area.lib_list[bbs.curlib].dir_list[bbs.curdir].number,spec,0);
 								console.pause();
 							});
@@ -1397,7 +1427,7 @@ function show_filemenu()
 				typemenu.add(top_bar(17),undefined,undefined,"","");
 				typemenu.add('|Batch','B',17,undefined,undefined,bbs.batch_dnload_total<=0);
 				typemenu.add('By |Name/File spec','N',17);
-				typemenu.add('From |User','U',17);
+				typemenu.add('From |User','U',17,undefined,undefined,file_area.user_dir==undefined);
 				typemenu.add(bottom_bar(17),undefined,undefined,"","");
 				menus_displayed.push(typemenu);
 				while(bbs.online) {
@@ -1418,12 +1448,14 @@ function show_filemenu()
 						case 'N':
 							menu_opt(function() {
 								var spec=bbs.get_filespec();
-								bbs.list_file_info(bbs.curdir,spec,FI_DOWNLOAD);
+								if(spec==null)
+									return;
+								bbs.list_file_info(file_area.lib_list[bbs.curlib].dir_list[bbs.curdir].number,spec,FI_DOWNLOAD);
 							});
 							break;
 						case 'U':
 							menu_opt(function() {
-								bbs.list_file_info(bbs.curdir,FI_USERXFER);
+								bbs.list_file_info(file_area.user_dir.number,FI_USERXFER);
 							});
 							break;
 						case KEY_RIGHT:
@@ -1484,17 +1516,17 @@ function show_filemenu()
 							break;
 						case 'P':	// Upload dir
 							menu_opt(function() {
-								bbs.upload_file(file_area.upload_dir);
+								bbs.upload_file(file_area.upload_dir.number);
 							});
 							break;
 						case 'S':	// Sysop dir
 							menu_opt(function() {
-								bbs.upload_file(file_area.sysop_dir);
+								bbs.upload_file(file_area.sysop_dir.number);
 							});
 							break;
 						case 'U':	// To user
 							menu_opt(function() {
-								bbs.upload_file(file_area.user_dir);
+								bbs.upload_file(file_area.user_dir.number);
 							});
 							break;
 						case KEY_RIGHT:
@@ -1583,68 +1615,16 @@ function show_filemenu()
 							handle_a_ctrlkey(ret);
 							break;
 						case 'C':
-							stop_menu_input();
-							clear_screen();
-							console.putmsg("\r\nchView File(s)\r\n");
-							str=bbs.get_filespec();
-							if(str!=null) {
-								if(!bbs.list_files(file_area.lib_list[bbs.curlib].dir_list[bbs.curdir].number, str, FL_VIEW)) {
-									console.putmsg(bbs.text(SearchingAllDirs));
-									for(i=0; i<file_area.lib_list[bbs.curlib].dir_list.length; i++) {
-										if(i==bbs.curdir)
-											continue;
-										if(bbs.list_files(file_area.lib_list[bbs.curlib].dir_list[i].number, str, FL_VIEW))
-											break;
-									}
-									if(i<file_area.lib_list[bbs.curlib].dir_list.length)
-										break file;
-									console.putmsg(bbs.text(SearchingAllLibs));
-									libloop: for(i=0; i<file_area.lib_list.length; i++) {
-										if(i==bbs.curlib)
-											continue;
-										for(j=0; j<file_area.lib_list[i].dir_list.length; j++) {
-											if(bbs.list_files(file_area.lib_list[i].dir_list[j].number, str, FL_VIEW))
-											break libloop;
-										}
-									}
-								}
-							}
-							console.pause();
-							draw_main(true);
-							filemenu.draw();
-							start_menu_input();
-							break;
 						case 'I':
-							stop_menu_input();
-							clear_screen();
-							console.putmsg("\r\nchView File Information\r\n");
-							str=bbs.get_filespec();
-							if(str!=null) {
-								if(!bbs.list_file_info(file_area.lib_list[bbs.curlib].dir_list[bbs.curdir].number, str, FI_INFO) && str !== '*') {
-									console.putmsg(bbs.text(SearchingAllDirs));
-									for(i=0; i<file_area.lib_list[bbs.curlib].dir_list.length; i++) {
-										if(i==bbs.curdir)
-											continue;
-										if(bbs.list_file_info(file_area.lib_list[bbs.curlib].dir_list[i].number, str, FI_INFO))
-											break;
-									}
-									if(i<file_area.lib_list[bbs.curlib].dir_list.length)
-										break file;
-									console.putmsg(bbs.text(SearchingAllLibs));
-									libloop: for(i=0; i<file_area.lib_list.length; i++) {
-										if(i==bbs.curlib)
-											continue;
-										for(j=0; j<file_area.lib_list[i].dir_list.length; j++) {
-											if(bbs.list_file_info(file_area.lib_list[i].dir_list[j].number, str, FI_INFO))
-											break libloop;
-										}
-									}
-								}
-							}
-							console.pause();
-							draw_main(true);
-							filemenu.draw();
-							start_menu_input();
+							menu_opt(function() {
+								var info=ret=='I';
+								console.putmsg(info ? "\r\n\x01c\x01hView File Information\r\n" : "\r\n\x01c\x01hView File(s)\r\n");
+								var spec=bbs.get_filespec();
+								if(spec==null)
+									return;
+								view_file(spec,info);
+								console.pause();
+							});
 							break;
 						case 'P':
 							menu_opt(function() {
@@ -1812,9 +1792,7 @@ function show_messagemenu()
 					var i=0;
 					var j=0;
 					if(msg_area.grp_list.length>1) {
-						if(file_exists(system.text_dir+"menu/grps.*"))
-							bbs.menu("grps");
-						else {
+						if(!bbs.menu("grps",P_NOERROR)) {
 							console.putmsg(bbs.text(CfgGrpLstHdr),P_SAVEATR);
 							for(i=0; i<msg_area.grp_list.length; i++) {
 								if(i==bbs.curgrp)
@@ -1839,9 +1817,7 @@ function show_messagemenu()
 							j--;
 					}
 					bbs.curgrp=j;
-					if(file_exists(system.text_dir+"menu/subs"+(bbs.curgrp+1)))
-						bbs.menu("subs"+(bbs.curgrp+1));
-					else {
+					if(!bbs.menu("subs"+(bbs.curgrp+1),P_NOERROR)) {
 						console.line_counter=0;
 						console.clear();
 						console.putmsg(format(bbs.text(SubLstHdr), msg_area.grp_list[j].description),P_SAVEATR);
@@ -2008,7 +1984,7 @@ function show_messagemenu()
 							menu_opt(function() {
 								console.putmsg("\r\n\x01c\x01hYour Message Scan\r\n");
 								for(i=0; i<msg_area.grp_list[bbs.curgrp].sub_list.length; i++)
-									if(msg_area.grp_list[bbs.curgrp].sub_list.scan_cfg&SCAN_CFG_TOYOU
+									if(msg_area.grp_list[bbs.curgrp].sub_list[i].scan_cfg&SCAN_CFG_TOYOU
 									    && !bbs.scan_posts(msg_area.grp_list[bbs.curgrp].sub_list[i].number, SCAN_TOYOU))
 										break;
 							});

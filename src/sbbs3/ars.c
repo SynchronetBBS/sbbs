@@ -384,6 +384,10 @@ static uchar* compile_ars(ushort* count, const char* str, scfg_t* cfg, uchar* ar
 				artype = AR_ANSI;
 				i += 3;
 			}
+			else if (!strnicmp(str + i, "COLOR", 5)) {
+				artype = AR_COLOR;
+				i += 4;
+			}
 			else if (!strnicmp(str + i, "PETSCII", 7)) {
 				artype = AR_PETSCII;
 				i += 6;

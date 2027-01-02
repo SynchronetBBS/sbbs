@@ -2023,6 +2023,7 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 			case 2:
 				i = 0;
 				snprintf(opt[i++], MAX_OPLN, "ANSI");
+				snprintf(opt[i++], MAX_OPLN, "COLOR");
 				snprintf(opt[i++], MAX_OPLN, "RIP");
 				snprintf(opt[i++], MAX_OPLN, "PETSCII");
 				snprintf(opt[i++], MAX_OPLN, "ASCII");
@@ -2042,7 +2043,9 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 					"You are being prompted to select a terminal type or capability flag\n"
 					"to be included in this requirement evaluation.\n"
 					"\n"
-					"`ANSI`: Terminal supports ANSI escape sequences (cursor and color).\n"
+					"`ANSI`: Terminal supports ANSI escape sequences.\n"
+					"\n"
+					"`COLOR`: Terminal color is enabled.\n"
 					"\n"
 					"`RIP`: Terminal supports RIPscrip graphics.\n"
 					"\n"

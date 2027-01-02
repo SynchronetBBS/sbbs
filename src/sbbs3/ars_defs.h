@@ -136,6 +136,7 @@ enum {                              /* Access requirement binaries */
 	, AR_JXL    // Terminal can display JPEG XL images
 	, AR_DUMB   // Terminal can't move the cursor (neither ANSI nor PETSCII)
 	, AR_CTERM  // Detected CTerm version: (major * 1000) + minor
+	, AR_COLOR  // Terminal color is enabled
 };
 
 enum ar_type { // Access requirement argument types
@@ -150,6 +151,7 @@ static inline enum ar_type ar_type(int artype)
 		case AR_RIP:
 		case AR_WIP:
 		case AR_ANSI:
+		case AR_COLOR:
 		case AR_SOUND:
 		case AR_MOUSE:
 		case AR_SIXEL:
