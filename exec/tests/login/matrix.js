@@ -1,5 +1,5 @@
 // matrix.js: which items the login matrix has, what choosing one does and what
-// a typed name does ([matrix] in modopts.ini)
+// a typed name does (ctrl/modopts/matrix.ini)
 
 require("sbbsdefs.js", "SYS_CLOSED");
 
@@ -17,7 +17,7 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [] };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [], printed: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
@@ -42,6 +42,14 @@ function run(opts)
 				r.prompts.push(prompt);
 				if (name === "Bad")	// (its password was asked for)
 					scope.console.current_row++;
+				if (opts.system_password !== undefined && r.asked === undefined) {
+					var row = scope.console.current_row;
+					r.asked = r.replaced.SystemPassword.replace("@JS:matrix_system_password@", function () { return js.global.matrix_system_password; });
+					r.asked_at = [scope.console.current_column + 1, scope.console.current_row + 1];
+					scope.console.current_row = row;
+					if (!opts.system_password)
+						return false;
+				}
 				return /^[*!]?(Good|Nopass)$/.test(name);
 			},
 			text: function (id) { return "\r\n<" + id + ">\r\n"; },
@@ -112,8 +120,8 @@ function run(opts)
 			center: function (str) { if (/Leave blank/.test(str)) r.hints++; r.messages.push(str.replace(/\x01./g, "")); },
 			clear: function () { r.clears++; r.written_at_clear = r.written.length; }, clear_hotspots: function () { r.hotspots = []; }, add_hotspot: function () { r.hotspots.push(Array.prototype.slice.call(arguments)); r.hotspot = r.hotspots[0]; },
 			getkey: function () { return box_keys.length ? box_keys.shift() : "\r"; }, clearkeybuffer: function () { input = []; },
-			print: function (str) { if (/Leave blank/.test(str)) r.hints++; }, newline: function () {},
-			putmsg: function (str, mode) { if (str === "@CHECKMARK@" || str === " ") r.marks += str; r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); },
+			print: function (str) { r.printed.push([this.current_column + 1, this.current_row + 1, str]); if (/Leave blank/.test(str)) r.hints++; }, newline: function () {},
+			putmsg: function (str, mode) { if (str === "@CHECKMARK@" || str === " ") r.marks += str; r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); if (/Login: |Your choice: /.test(str)) r.prompt_modes.push(mode); },
 			strlen: function (str) { return str.length; },
 			cleartoeol: function () { r.erased.push(this.current_row + 1); },
 			ungetkeys: function (str) { r.unget += str; },
@@ -271,7 +279,14 @@ check("form: display file", [r.shown, r.text.indexOf("@BAR:login@")], [["matrixl
 	opts.can_move = true;
 	r = run(opts);
 	check("prompts: " + JSON.stringify(opts), [r.logins, /\S/.test(r.prompts[0])], [["Good"], true]);
+	check("prompts: color kept for the input", r.prompt_modes.slice(-1), [P_SAVEATR]);
 });
+r = run({ keys: ["\r"], names: ["Good"], options: { lightbar: false, form: false } });
+check("command prompt: color kept for the key", r.prompt_modes, [P_SAVEATR, P_SAVEATR]);
+r = run({ keys: ["g"], menu_file: "matrix", options: { menu: "" } });
+check("menu: blank for no display file", r.shown, []);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, menu_file: "matrixlogin", options: { form_menu: "" } });
+check("form: blank for no display file", [r.shown, r.logins], [[], ["Good"]]);
 
 r = run({ keys: ["e", "e"], names: [CON_BACKSPACE, "Good"], can_move: true, options: { login_prompts: 1 } });
 check("form: backspace from an empty login ID", [r.menus.length, r.logins], [2, ["Good"]]);
@@ -337,6 +352,35 @@ r = fast({ keys: ["e", "e"], names: [CON_REDRAW, "", "Good"], clicked: true });
 check("checkbox: unchecked after the menu", r.logins, ["Good"]);
 check("no checkbox: ! is passed on", fast({ names: ["!Good"], logon_options: {} }).logins, ["!Good"]);
 check("no checkbox: Tab in the password field is Enter", fast({ passwords: [CON_TAB], logon_options: {} }).logins, ["Good"]);
+
+// The form's message field, in a display file
+function message(opts)
+{
+	opts.keys = ["e"];
+	opts.can_move = true;
+	opts.menu_file = "matrixlogin";
+	opts.fields = [ { cmd: "login", x: 30, y: 5, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 40, attr: 15 } ];
+	if (opts.width !== 0)
+		opts.fields.push({ cmd: "message", x: 20, y: 9, width: opts.width || 30, attr: 12 });
+	return run(opts);
+}
+function at_message(r) { return r.printed.filter(function (p) { return p[0] === 20 && p[1] === 9 && /\S/.test(p[2]); }).map(function (p) { return p[2]; }); }
+r = message({ names: ["Bad", "Good"] });
+check("message field: shown at once, in the form again and after the login ID", at_message(r), ["<InvalidLogon>", "<InvalidLogon>", "<InvalidLogon>"]);
+check("message field: nothing below the form is erased", r.printed.filter(function (p) { return p[2] === "\x01J"; }).length, 0);
+check("message field: hint stays", count(r, "Leave blank"), 2);
+check("message field: unknown user", at_message(message({ names: ["Wrong", "Good"], no_pwprompt: true }))[0], "<UnknownUser>");
+check("message field: cut to fit", at_message(message({ names: ["Bad", "Good"], width: 8 }))[0], "<Invalid");
+r = message({ names: ["Good"], system_password: true });
+check("message field: system password", [r.asked, r.asked_at], ["<SystemPassword>", [20, 9]]);
+r = message({ pending_login: { alias: "Good" }, system_password: true });
+check("message field: system password, already authenticated", [r.passwords, r.asked_at], [[undefined], [20, 9]]);
+r = message({ names: ["Wrong", "Good"], system_password: false, no_pwprompt: true });
+check("message field: system password failed, same row", at_message(r)[0], "<InvalidLogon>");
+r = message({ names: ["Good"], system_password: true, width: 0 });
+check("no message field: system password below the form", /^\x01n(\r\n)*\x01J\r\n<SystemPassword>\r\n$/.test(r.asked), true);
+r = message({ names: ["Bad", "Good"], width: 0 });
+check("no message field: below the form, erased first", [r.printed.filter(function (p) { return p[2] === "\x01J"; }).length, count(r, "<InvalidLogon>")], [1, 2]);
 
 // Notices before disconnecting
 var notice = /Too many login attempts/;

@@ -37,18 +37,26 @@ function register_newuser()
 	return false;
 }
 
+function ask(question, before_output)
+{
+	if(before_output)
+		before_output();
+	return !console.noyes(question);
+}
+
 // Unknown user name: offer to register it, unless that would reveal which
 // names exist (Always Prompt for Password)
 // Returns undefined if not offered or declined, else what register_newuser() does
-function offer_newuser(str, options)
+function offer_newuser(str, options, before_output)
 {
 	if(options.offer_newuser === false
 		|| (system.login_settings & LOGIN_PWPROMPT)
 		|| (system.settings & SYS_CLOSED)
 		|| /^\d+$/.test(str)
-		|| !system.check_name(str)	// (silent: bbs.check_name() prints the reason)
-		|| console.noyes(format(options.offer_newuser_prompt
-			|| "\x01?Create a new account with the login ID '%s'", str)))
+		|| !system.check_name(str))	// (silent: bbs.check_name() prints the reason)
+		return undefined;
+	if(!ask(format(options.offer_newuser_prompt
+			|| "\x01?Create a new account with the login ID '%s'", str), before_output))
 		return undefined;
 	bbs.rlogin_name = str;	// the default user name of the new account
 	return register_newuser();
@@ -56,7 +64,7 @@ function offer_newuser(str, options)
 
 // Tell the user of the failed login attempt and offer to e-mail them their password
 // Returns true if e-mailing it was tried (not counted as a failed attempt)
-function failed_login(usernum, options)
+function failed_login(usernum, options, before_output)
 {
 	system.put_telegram(usernum,
 		format("\x01n\x01h%s %s \x01rFailed login attempt\x01c\r\n" +
@@ -70,7 +78,7 @@ function failed_login(usernum, options)
 			&& !u.is_sysop
 			&& u.security.password
 			&& netaddr_type(u.netmail) == NET_INTERNET
-			&& !console.noyes("Email your password to you")) {
+			&& ask("Email your password to you", before_output)) {
 			var email_addr = u.netmail;
 			if(options.confirm_email_address !== false) {
 				console.print("\x01n\x01c\x01hPlease confirm your Internet e-mail address:\r\n\x01y");
@@ -127,9 +135,12 @@ function failed_login(usernum, options)
 // "newuser":   the user registered a new account, log them on
 // "retry":     prompt again
 // "failed":    prompt again, a failed attempt
-function handle_failed_login(str, options)
+// 'before_output' (optional) is called before anything is displayed
+function handle_failed_login(str, options, before_output)
 {
 	if(system.trashcan("name", str)) {
+		if(before_output)
+			before_output();
 		alert(log(LOG_NOTICE, "!Failed login with blocked user name: " + str));
 		return "blocked";
 	}
@@ -139,12 +150,12 @@ function handle_failed_login(str, options)
 	// logins are allowed), as bbs.login() found it
 	var usernum = system.find_login_id(str);
 	if(!usernum) {
-		var registered = offer_newuser(str, options);
+		var registered = offer_newuser(str, options, before_output);
 		if(registered === undefined)
 			return "failed";
 		return registered ? "newuser" : "retry";
 	}
-	return failed_login(usernum, options) ? "retry" : "failed";
+	return failed_login(usernum, options, before_output) ? "retry" : "failed";
 }
 
 this;

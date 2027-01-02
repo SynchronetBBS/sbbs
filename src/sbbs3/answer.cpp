@@ -488,6 +488,8 @@ bool sbbs_t::answer()
 			        "\x1b[6n"   /* Get cursor position */
 			        "\x1b[u"    /* restore cursor position */
 			        "\x1b[!_"   /* RIP? */
+			        "\x1b[H"    /* home cursor */
+			        "\xC"       /* clears the screen, or is a line feed (e.g. xterm, Windows Terminal): reported below */
 			        "\r"        /* Move cursor left */
 			        "\xe2\x81\xa0"  // UTF-8 Word Joiner (U+2060), not obsolete ZWNBSP (#1284)
 			        "\x1b[6n"   /* Get cursor position (again) */
@@ -588,6 +590,9 @@ bool sbbs_t::answer()
 								autoterm |= UTF8;
 								unicode_zerowidth = x - 1;
 							}
+							// The form feed sent after clearing the screen moved the cursor down
+							if (y == 2)
+								term->row++;
 						}
 					} else if (sscanf(p, "[=67;84;101;114;109;%u;%u;%u", &x, &y, &fork) >= 2 && *lastchar(p) == 'c') {
 						// A forked CTerm (e.g. TERMinator) reports a third component: its own revision

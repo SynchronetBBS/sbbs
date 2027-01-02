@@ -182,6 +182,8 @@ The wiki page (`custom:text.ini`) is the authoritative reference. The bullet for
 - **Only your changes need to live in the file** — no need to keep a full copy of the stock strings.
 - Customizations also reach **other servers** (not just the Terminal Server), which Baja/JS-based runtime overrides can't.
 
+**Moving an already-customized `text.dat` to `text.ini`:** run `jsexec textdat2ini.js` (v3.22+) to preview the `text.ini` lines, and add `-w` to write them. It recognizes the stock strings of every previous version (`exec/load/text_history.js`, which `textgen` updates), so the `text.dat` can be from any of them. Strings with an ID that's been retired or renamed are only displayed, and those whose `%`-specifiers no longer match are commented-out. Afterwards, replace `text.dat` with the stock file.
+
 ### Section 1: by-ID overrides (no `[…]` header)
 
 The default section at the top of the file overrides individual `text.dat` strings by **identifier name**:

@@ -83,7 +83,7 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 			if (user_pw != NULL)
 				SAFECOPY(str, user_pw);
 			else {
-				bputs(pw_prompt);
+				bputs(pw_prompt, P_ATCODES);
 				console |= CON_PASSWORD;
 				getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB);
 				console &= ~CON_PASSWORD;
@@ -116,7 +116,7 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 		// Simulate entry of the user password without revealing it or its length.
 		end_login_pause();
 		if (pw_prompt && needs_password) {
-			bputs(pw_prompt);
+			bputs(pw_prompt, P_ATCODES);
 			for (int i = 0; i < 8; i++)
 				outchar(*text[PasswordChar]);
 			term->newline();
@@ -131,7 +131,7 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 			SAFECOPY(str, user_pw);
 		else {
 			if (pw_prompt != NULL)
-				bputs(pw_prompt);
+				bputs(pw_prompt, P_ATCODES);
 			console |= CON_PASSWORD;
 			getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB);
 			console &= ~CON_PASSWORD;

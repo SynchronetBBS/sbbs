@@ -2,10 +2,10 @@
 // Modules->Login) with a lightbar menu, in place of login.js's Login: prompt
 // (a rewrite of the Baja module of the same name)
 
-// Everything the caller sees is set by the [matrix] section of
-// ctrl/modopts.ini, where each option is described. The options of login.js's
-// [login] section (e.g. email_passwords) apply here too, unless they're also
-// set in [matrix].
+// Everything the caller sees is set by ctrl/modopts/matrix.ini, where each
+// option is described (or if there's no such file, the [matrix] section of
+// ctrl/modopts.ini). The options of login.js's [login] section in modopts.ini
+// (e.g. email_passwords) apply here too, unless they're also set for matrix.
 
 // The menu is a display file, text/menu/matrix.* (the "menu" option), with
 // @BAR:<key>@ items (see text/menu/matrixexample.msg), or if there isn't one,
@@ -851,9 +851,14 @@ function box_title()
 {
 	var room = area().width - 9;	// (corners, ends, spaces, a line each side)
 
-	if(text_width(options.title) <= room)
-		return options.title;
-	return strip_ctrl_a(bbs.expand_atcodes(options.title)).substr(0, room);
+	return cut_text(options.title, room);
+}
+
+function cut_text(text, width)
+{
+	if(text_width(text) <= width)
+		return text;
+	return strip_ctrl_a(bbs.expand_atcodes(text)).substr(0, width);
 }
 
 // The width of the longest item
@@ -925,7 +930,7 @@ function show_menu()
 	}
 	console.putmsg(options.footer, print_mode());
 	if(!bar.usable())
-		console.putmsg(options.command_prompt);
+		console.putmsg(options.command_prompt, P_SAVEATR);
 }
 
 // Returns the item the caller chose, or null if disconnected
@@ -1094,7 +1099,7 @@ function login()
 
 	if(form_usable())
 		return form_login(supplied_name);
-	console.putmsg((options.legacy_prompts ? "NN: \x01[" : "") + options.login_prompt);
+	console.putmsg((options.legacy_prompts ? "NN: \x01[" : "") + options.login_prompt, P_SAVEATR);
 	if(supplied_name && !typed_name)
 		print(str = supplied_name);
 	else {
@@ -1163,6 +1168,8 @@ function form_width()
 // The form, as the display file (the "form_menu" option) it could be: its
 // fields are the spaces of a @BAR:login@ and a @BAR:password@ item, and its
 // checkbox (optional) is a @BAR:fast@ item, e.g. @BAR:fast@[ ] Fast logon@BAR@
+// A display file can also have a @BAR:message@ item, where a failed login's
+// message and the system password prompt go, instead of below the form
 function form_text()
 {
 	var names = ["login", "password"];
@@ -1297,6 +1304,31 @@ function goto_below(form, keep)
 		console.print("\x01J");
 }
 
+// Go to the form's message field, erasing what's in it
+function goto_message(field)
+{
+	goto_field(field);
+	console.print(format("%*s", field.width, ""));
+	goto_field(field);
+}
+
+function show_message(field, message)
+{
+	goto_message(field);
+	console.print(cut_text(message, field.width));
+	console.attributes = LIGHTGRAY;
+}
+
+// Called (by a @JS@ code) when a sysop is asked for the system password, if
+// the form has a message field
+var system_password_field;
+var system_password_asked = false;
+Object.defineProperty(js.global, "matrix_system_password", { configurable: true, get: function() {
+	system_password_asked = true;
+	goto_message(system_password_field);
+	return "";
+} });
+
 // Will bbs.login() need a password for this login ID? (if not known to, it
 // asks for one itself)
 function needs_password(name)
@@ -1373,8 +1405,12 @@ function login_in_form(name, form, password)
 
 	// Not asked for a password: don't wait (for the failed login delay) in its
 	// field, as if it was
-	if(password === undefined && !bbs.pending_login)
-		goto_below(form, /* keep: */!!form_background());
+	if(password === undefined && !bbs.pending_login) {
+		if(form.message)
+			goto_message(form.message);
+		else
+			goto_below(form, /* keep: */!!form_background());
+	}
 	var row = console.current_row;
 
 	bbs.replace_text("UnknownUser", "");
@@ -1382,8 +1418,13 @@ function login_in_form(name, form, password)
 	// A typed password already moved the cursor down. For a simulated
 	// password, bbs.login() will do so before asking for the system password.
 	var prompt_row = row + (password === undefined && bbs.pending_login ? 1 : 0);
-	bbs.replace_text("SystemPassword", "\x01n"
-		+ new Array(Math.max(0, form.below - prompt_row - 1) + 1).join("\r\n") + "\x01J" + bbs.text("SystemPassword"));
+	system_password_asked = false;
+	system_password_field = form.message;
+	if(form.message)
+		bbs.replace_text("SystemPassword", "@JS:matrix_system_password@" + bbs.text("SystemPassword").replace(/[\r\n]/g, ""));
+	else
+		bbs.replace_text("SystemPassword", "\x01n"
+			+ new Array(Math.max(0, form.below - prompt_row - 1) + 1).join("\r\n") + "\x01J" + bbs.text("SystemPassword"));
 	try {
 		if(bbs.login(name, "", password))
 			return true;
@@ -1393,13 +1434,14 @@ function login_in_form(name, form, password)
 		bbs.revert_text("SystemPassword");
 	}
 	// The cursor hasn't moved if a password wasn't asked for
-	return (password === undefined && console.current_row == row ? unknown : invalid).trim();
+	return (password === undefined && !system_password_asked && console.current_row == row ? unknown : invalid).trim();
 }
 
-// 'message': there's an error message in the hint's place, below the form
-function show_form_hint(message)
+// 'message': there's an error message, in the hint's place (below the form)
+// unless either of them has its own
+function show_form_hint(form, message)
 {
-	message_shown = !!message && !hint_row();
+	message_shown = !!message && !hint_row() && !form.message;
 	if(options.form_hint && !message_shown)
 		display_form_hint(options.form_hint);
 }
@@ -1445,7 +1487,9 @@ function redraw_form(form, text, message)
 	console.gotoxy(1, form.top);
 	form = show_form(text) || form;
 	if(whole)
-		show_form_hint(message);
+		show_form_hint(form, message);
+	if(message && form.message)
+		show_message(form.message, message.message);
 	return form;
 }
 
@@ -1522,9 +1566,11 @@ function form_login(supplied_name)
 		restore_palette();
 		return login();
 	}
-	if(again)
+	if(again && !form.message)
 		show_line(attr_option(options.form_error_attr) + again.message + "\x01n");
-	show_form_hint(again);
+	show_form_hint(form, again);
+	if(again && form.message)
+		show_message(form.message, again.message);
 
 	var password;
 	str = again ? again.name : "";
@@ -1570,14 +1616,18 @@ function form_login(supplied_name)
 	if(result === true && options.clear !== false) {
 		fade_out();
 		clear_screen();
-	} else
+	} else if(result === true || !form.message)
 		goto_below(form);
 	if(result === true)
 		logged_in();
 	if(!bbs.online)
 		return 0;
-	show_line(attr_option(options.form_error_attr) + result + "\x01n");
-	switch(handle_failed_login(str, options)) {
+	if(form.message)
+		show_message(form.message, result);
+	else
+		show_line(attr_option(options.form_error_attr) + result + "\x01n");
+	// (a question about the failed login needs more room than the message field)
+	switch(handle_failed_login(str, options, form.message ? function() { goto_below(form); } : undefined)) {
 		case "newuser":
 			logged_in();
 			break;
