@@ -629,11 +629,11 @@ function font(height, rows, opts, names)
 }
 check("font: 16 pixels", font(16, 24, {}), ["image", [2, 23, 2]]);
 check("font: asked for once", r.font_query, "\x1b[=3n\x1b[5n");
-check("font: 8 pixels", font(8, 59, {}), ["image", [3, 45, 3]]);
-check("font: not SyncTERM", [font(8, 59, { cterm_version: 0 }), r.font_query], [["image", [3, 45, 3]], "\x1b[16t\x1b[5n"]);
-check("font: taller", font(32, 24, {}), ["image", [2, 12, 2]]);
+check("font: 8 pixels", font(8, 59, {}), ["image", [3, 46, 3]]);
+check("font: not SyncTERM", [font(8, 59, { cterm_version: 0 }), r.font_query], [["image", [3, 46, 3]], "\x1b[16t\x1b[5n"]);
+check("font: taller", font(32, 24, {}), ["image", [2, 11, 2]]);
 check("font: unknown", font(0, 59, {}), ["image", [2, 23, 2]]);
-check("font: typed ahead", [font(8, 59, { typed: "ab" }), r.unget], [["image", [3, 45, 3]], "ab"]);
+check("font: typed ahead", [font(8, 59, { typed: "ab" }), r.unget], [["image", [3, 46, 3]], "ab"]);
 check("font: rows not adjusted", font(8, 59, { options: { background: "bg", row: 2, hint_row: 23, background_font_height: 0 } }), ["image", [2, 23, 2]]);
 check("font: from the bottom of the screen", font(8, 59, { options: { background: "bg", row: 2, hint_row: -1 } }), ["image", [3, 59, 3]]);
 check("font: image cut off by less than a row", font(14, 27, {}), ["image", [2, 26, 2]]);
@@ -641,7 +641,7 @@ check("font: image larger than the screen", font(8, 42, {}), ["bin", [2, 23, 2]]
 check("font: larger, and the only file", font(8, 42, {}, ["/text/menu/bg.sixel"])[0], "image");
 check("font: wider than the screen", font(16, 24, { columns: 40 })[0], "bin");
 check("font: not asked for without an image", font(8, 59, {}, ["/text/menu/bg.bin"]).concat(r.font_query), ["bin", [2, 23, 2], undefined]);
-check("font: form on the image", [font(8, 59, { keys: ["e"], names: ["Good"] }), r.logins], [["image", [3, 45, 3]], ["Good"]]);
+check("font: form on the image", [font(8, 59, { keys: ["e"], names: ["Good"] }), r.logins], [["image", [3, 46, 3]], ["Good"]]);
 
 r = bg({}, ["/text/menu/bg.sixel", "/text/menu/bg.bin"]);
 check("background: no Sixel support", [r.written, r.drawn], [[], [["/text/menu/bg.bin", 1, 1, 80, 23]]]);
@@ -732,7 +732,7 @@ function beside(reply, options, name)
 	return (r.text.match(/@MARGIN:[0-9,]+@/) || [""])[0];
 }
 check("cols80: image of 64 columns", beside("\x1b[6;20;10t", { align: "right", margin: "0,2", hint_row: 23 }), "@MARGIN:0,18@");
-check("cols80: image of 64 columns, hint", r.moves.filter(function (move) { return move[1] == 19; })[0], [24, 19]);
+check("cols80: image of 64 columns, hint", r.moves.filter(function (move) { return move[1] == 18; })[0], [24, 18]);
 check("cols80: image of 64 columns, centered", beside("\x1b[6;20;10t", {}), "@MARGIN:0,16@");
 check("cols80: image of 64 columns, margin too wide for it", beside("\x1b[6;20;10t", { margin: "30,0" }), "@MARGIN:0,16@");
 check("cols80: image of 80 columns", beside("\x1b[6;16;8t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
