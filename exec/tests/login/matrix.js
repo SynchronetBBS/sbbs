@@ -725,7 +725,7 @@ check("row from the bottom: a row for the prompts, not cleared", top_row({ row: 
 check("box: NONE has a row for the title only", top_row({ row: "-1", hints: false, box: "none" }), [1, 20]);
 check("box: NONE without a title", top_row({ row: "-1", hints: false, box: "NONE", title: "" }), [1, 21]);
 r = run({ keys: ["e"], names: ["Good"], can_move: true, options: { box: "NONE" } });
-check("box: NONE is for the form only", [/@BOX:NONE@/.test(r.text), /@BOX:NONE:2@/.test(r.text), r.logins], [false, true, ["Good"]]);
+check("box: NONE for the menu and form", [/@BOX:/.test(r.text), /@BAR:password@/.test(r.text), r.logins], [false, true, ["Good"]]);
 check("box: NONE without a lightbar", /@BOX:NONE@/.test(run({ keys: [], can_move: true, options: { box: "NONE", lightbar: false } }).text), true);
 check("row", run({ keys: [], can_move: true, options: { row: 5 } }).moves[0], [1, 5]);
 r = run({ keys: [], can_move: true, options: { hint_row: "-1" } });
@@ -751,7 +751,24 @@ function erased(opts)
 	return run(opts).erased;
 }
 check("menu taller than the form: the rest erased", erased({}), [14, 15]);
-check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [18, 23]);
+check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [18, 19]);
+// The row of the form's box, when that isn't at the menu's place
+function form_row(options, logon_options)
+{
+	options.form_align = "right";
+	options.row = "-1";
+	var moves = run({ keys: ["e"], names: [""], can_move: true, options: options, logon_options: logon_options }).moves;
+	// (the lowest move to column 1, as the menu's is higher)
+	return Math.max.apply(null, moves.map(function (xy) { return xy[0] == 1 ? xy[1] : 0; }));
+}
+check("form from the bottom: above its hint", form_row({}), 20);
+check("form from the bottom: with a checkbox", form_row({}, { fast_logon: true }), 19);
+check("form from the bottom: a row for errors, without a hint", form_row({ form_hint: "" }), 20);
+check("form from the bottom: a row for the hint", form_row({ form_error_row: 2 }), 20);
+check("form from the bottom: on the last row", form_row({ form_hint: "", form_error_row: 2 }), 21);
+check("form from the bottom: box = NONE", form_row({ box: "NONE", form_hint: "" }), 21);
+check("form from the bottom: box = NONE without a title", form_row({ box: "NONE", form_hint: "", title: "" }), 22);
+check("form from the bottom: on the last row, the hint elsewhere", form_row({ hint_row: 2, form_error_row: 3 }), 21);
 check("menu taller than the form with a checkbox", erased({ logon_options: { fast_logon: true } }), [15]);
 check("menu no taller than the form", erased({ options: { items: "login, hangup" } }), []);
 r = bg({ keys: ["e"], names: ["Good"], fields: [ { cmd: "login", x: 30, y: 2, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 3, width: 40, attr: 15 } ] }
