@@ -134,7 +134,7 @@ colour_to_rgb(uint32_t colour, uint32_t *rgb)
 		*rgb = colour & 0x00FFFFFFu;
 		return true;
 	}
-	if (ciolib_getpalette(colour & CIOLIB_PIXEL_COLOR_MASK, &red, &green, &blue) != 1)
+	if (ciolib_getpalette(colour, &red, &green, &blue) != 1)
 		return false;
 	*rgb = ((uint32_t)red << 16) | ((uint32_t)green << 8) | blue;
 	return true;
@@ -329,7 +329,7 @@ fn_PixelBuffer_subscript(WrenVM *vm)
 
 	if (!buffer_index(vm, pixels, 1, &index))
 		return;
-	wrenSetSlotDouble(vm, 0, (double)(pixels->pixels[index] & CIOLIB_PIXEL_COLOR_MASK));
+	wrenSetSlotDouble(vm, 0, (double)pixels->pixels[index]);
 }
 
 static void
@@ -353,7 +353,7 @@ fn_PixelBuffer_pixelAt(WrenVM *vm)
 
 	if (!buffer_position(vm, pixels, 1, 2, &index))
 		return;
-	wrenSetSlotDouble(vm, 0, (double)(pixels->pixels[index] & CIOLIB_PIXEL_COLOR_MASK));
+	wrenSetSlotDouble(vm, 0, (double)pixels->pixels[index]);
 }
 
 static void
@@ -472,7 +472,7 @@ fn_PixelBuffer_alternateAt(WrenVM *vm)
 		wrenSetSlotNull(vm, 0);
 		return;
 	}
-	wrenSetSlotDouble(vm, 0, (double)(pixels->pixelsb[index] & CIOLIB_PIXEL_COLOR_MASK));
+	wrenSetSlotDouble(vm, 0, (double)pixels->pixelsb[index]);
 }
 
 static void

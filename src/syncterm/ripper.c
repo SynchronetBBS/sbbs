@@ -10272,8 +10272,6 @@ do_fill(bool overwrite)
 	for (y = 0; y < pix->height; y++) {
 		in_line = fill = false;
 		for (x = 0; x < pix->width; x++) {
-			// Only the boundary marker is input to the fill passes.
-			pix->pixels[pixel] &= CIOLIB_PIXEL_COLOR_MASK | 0x40000000u;
 			if (in_line) {
 				if (!(pix->pixels[pixel] & 0x40000000)) {
 					fill = !fill;
