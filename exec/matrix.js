@@ -101,7 +101,7 @@ function load_options()
 		// (with delays, to be read before the terminal closes)
 		goodbye: "\x01/\x01n\x01h\x01cThanks for calling \x01w@BBS@\x01c!\x01n\r\n\x01.",
 		inactive: "\x01/\x01n\x01h\x01cYou've been inactive too long, disconnecting@ELLIPSIS@\x01n\r\n\x01.",
-		too_many_attempts: "\r\n\x01n\x01h\x01rToo many login attempts, disconnecting@ELLIPSIS@\x01n\r\n\x01.\x01.",
+		too_many_attempts: "\x01/\x01n\x01h\x01rToo many login attempts, disconnecting@ELLIPSIS@\x01n\r\n\x01.\x01.",
 	};
 	var login_opts = load("modopts.js", "login") || { email_passwords: true };
 	var matrix_opts = load("modopts.js", "matrix") || {};
@@ -2479,8 +2479,14 @@ function main()
 			attempts += run_item(item);
 	}
 	// Login failure
-	if(bbs.online && !js.terminated)
+	if(bbs.online && !js.terminated) {
+		fade_out();
+		stop_music();
+		clear_screen();
+		restore_text_rows();
+		restore_palette();
 		console.putmsg(options.too_many_attempts);
+	}
 	if(bbs.online)
 		disconnect();
 }

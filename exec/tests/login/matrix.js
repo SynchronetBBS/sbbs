@@ -122,7 +122,7 @@ function run(opts)
 				{ cmd: "login", x: 30, y: 5, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 40, attr: 15 } ],
 			gotoxy: function (x, y) { r.moves.push([x, y]); this.current_column = x - 1; this.current_row = y - 1; },
 			center: function (str) { if (/Leave blank/.test(str)) r.hints++; r.messages.push(str.replace(/\x01./g, "")); },
-			clear: function () { r.clears++; r.written_at_clear = r.written.length; }, clear_hotspots: function () { r.hotspots = []; }, add_hotspot: function () { r.hotspots.push(Array.prototype.slice.call(arguments)); r.hotspot = r.hotspots[0]; },
+			clear: function () { r.clears++; r.text_at_clear = r.text.length; r.written_at_clear = r.written.length; }, clear_hotspots: function () { r.hotspots = []; }, add_hotspot: function () { r.hotspots.push(Array.prototype.slice.call(arguments)); r.hotspot = r.hotspots[0]; },
 			getkey: function () { return box_keys.length ? box_keys.shift() : "\r"; }, clearkeybuffer: function () { input = []; },
 			print: function (str) { r.printed.push([this.current_column + 1, this.current_row + 1, str]); if (/Leave blank/.test(str)) r.hints++; }, newline: function () {},
 			putmsg: function (str, mode) { if (str === "@CHECKMARK@" || str === " ") r.marks += str; r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); if (/Login: |Your choice: /.test(str)) r.prompt_modes.push(mode); },
@@ -420,6 +420,7 @@ check("no message field: below the form, erased first", [r.printed.filter(functi
 var notice = /Too many login attempts/;
 r = run({ keys: ["e"], names: ["Bad", "Bad"], can_move: true, options: { login_prompts: 4, goodbye: "So long" } });
 check("too many attempts: notice", [notice.test(r.text), /So long/.test(r.text), r.hung_up], [true, false, true]);
+check("too many attempts: on a cleared screen", r.text.substr(r.text_at_clear).search(/[^\x00-\x20\/nhr]/), r.text.substr(r.text_at_clear).search(notice));
 r = run({ keys: ["d"], options: { goodbye: "So long" } });
 check("disconnect: goodbye", [notice.test(r.text), /So long/.test(r.text), r.hung_up], [false, true, true]);
 r = run({ keys: ["e"], names: ["Blocked"], can_move: true });
