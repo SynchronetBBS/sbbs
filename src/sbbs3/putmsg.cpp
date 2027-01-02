@@ -1363,7 +1363,7 @@ void sbbs_t::box_close_shown(int mode)
 		if (!box.foot.text.empty()) {   // there was no room for the box
 			putmsg_box_label foot = std::move(box.foot);
 			box.foot.text.clear();
-			box_label_bar(foot, box.bar, box.foot_mode);
+			box_label_bar(std::move(foot), box.bar, box.foot_mode);
 		}
 		return;
 	}

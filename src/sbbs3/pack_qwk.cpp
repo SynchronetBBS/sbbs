@@ -76,7 +76,7 @@ static std::vector<std::string> attached_files(const char* subj)
 		size_t      end = str.find_first_of(delim, pos);
 		std::string name = getfname(str.substr(pos, end - pos).c_str());
 		if (!name.empty())
-			list.push_back(name);
+			list.push_back(std::move(name));
 		if (end == std::string::npos)
 			break;
 		pos = end + 1;
