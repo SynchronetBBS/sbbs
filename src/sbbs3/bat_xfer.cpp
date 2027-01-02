@@ -172,6 +172,7 @@ bool sbbs_t::start_batch_download()
 	}
 
 	int64_t    totalsize = 0;
+	int64_t    freesize = 0; // of the files that are free to download, time-wise
 	int64_t    totaltime = 0;
 	str_list_t paths = strListInit();
 	for (size_t i = 0; filenames[i] != NULL; ++i) {
@@ -179,7 +180,9 @@ bool sbbs_t::start_batch_download()
 		if (!batch_file_get(&cfg, ini, filenames[i], &f))
 			continue;
 		totalsize += getfilesize(&cfg, &f);
-		if (!(cfg.dir[f.dir]->misc & DIR_TFREE))
+		if (cfg.dir[f.dir]->misc & DIR_TFREE)
+			freesize += getfilesize(&cfg, &f);
+		else
 			totaltime += gettimetodl(&cfg, &f, cur_cps);
 		strListPush(&paths, getfilepath(&cfg, &f, path));
 		smb_freefilemem(&f);
@@ -288,6 +291,8 @@ bool sbbs_t::start_batch_download()
 	putnode_downloading(totalsize);
 	time_t elapsed = 0;
 	error = protocol(cfg.prot[xfrprot], XFER_BATCH_DOWNLOAD, str, list, /* cid: */ false, /* autohang: */ true, &elapsed);
+	if (totalsize > 0)
+		starttime += elapsed * freesize / totalsize;
 	enum xfer_result result = batch_download(xfrprot, error);
 	if (batdn_total())
 		notdownloaded(totalsize, elapsed);
@@ -544,8 +549,6 @@ enum sbbs_t::xfer_result sbbs_t::batch_download(int xfrprot, int error)
 				continue;
 			}
 			iniRemoveSection(&ini, filename);
-			if ((cfg.dir[f.dir]->misc & DIR_TFREE) && cur_cps)
-				starttime += f.size / (ulong)cur_cps;
 			downloadedfile(&f);
 			smb_freefilemem(&f);
 		}

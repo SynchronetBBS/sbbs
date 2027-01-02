@@ -660,6 +660,8 @@
     `Reasons` setting, the reason is more specific and is logged too
   - Failed batch, QWK packet and attachment downloads are now logged
   - Fix: screen pauses could stay off for the rest of the call
+- Batch downloads of more than one file from directories with "Free Download
+  Time" now give the user that time back
 - QWK packet downloads no longer skip messages when the transfer would
   exceed the user's time left, and no longer resend a stale packet after
   a failed transfer
