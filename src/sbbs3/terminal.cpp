@@ -109,6 +109,70 @@ void Terminal::erased(unsigned y, unsigned from, unsigned to)
 	}
 }
 
+// A marquee's text has just been displayed
+void Terminal::add_marquee(marquee m)
+{
+	// A full line buffer may not have all of it
+	m.lbuf_id = (suspend_lbuf || lbuflen == 0 || lbuflen >= LINE_BUFSIZE) ? 0 : lbuf_id;
+	marquees.push_back(std::move(m));
+}
+
+// Returns the marquees in the line buffer's text, as they were when it was
+// displayed, with 'x' relative to where that text starts. The originals stop.
+std::vector<marquee> Terminal::save_marquees()
+{
+	std::vector<marquee> saved;
+
+	if (lbuflen == 0)
+		return saved;
+	for (auto it = marquees.begin(); it != marquees.end();) {
+		if (it->lbuf_id != lbuf_id || it->y != row || it->x < lbuf_col || it->ending) {
+			++it;
+			continue;
+		}
+		marquee m = *it;
+		m.x -= lbuf_col;
+		m.back = false;
+		m.offset = m.glint ? m.width + 1 : 0;
+		if (!m.code.empty()) {  // the line's text has its first value: draw the current one
+			m.text.clear();
+			m.last_check = 0;
+		}
+		saved.push_back(std::move(m));
+		if (!it->code.empty() || it->at_rest())
+			it = marquees.erase(it);
+		else {
+			it->ending = true;  // e.g. not with a glint's highlight left part way across
+			++it;
+		}
+	}
+	return saved;
+}
+
+// The line buffer's text has been redrawn, starting at column 'x' of row 'y':
+// resume its marquees there
+void Terminal::restore_marquees(std::vector<marquee> saved, unsigned x, unsigned y)
+{
+	if (row != y)
+		return;
+	for (auto& m : saved) {
+		m.x += x;
+		m.y = y;
+		if (m.x + m.width > cols)
+			continue;
+		if (!m.code.empty()) {  // only the last displayed of a code is kept current
+			for (auto it = marquees.begin(); it != marquees.end();) {
+				if (it->code == m.code)
+					it = marquees.erase(it);
+				else
+					++it;
+			}
+		}
+		m.last_step = xp_timer64();
+		add_marquee(std::move(m));
+	}
+}
+
 void Terminal::scroll_row_colors(unsigned count)
 {
 	if (count > 0)

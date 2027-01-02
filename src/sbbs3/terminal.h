@@ -56,6 +56,9 @@ struct marquee {                // Text scrolling through a field of one row whi
 	std::string code;               // not scrolling: the @-code (with modifiers) whose current value is shown ('text' is what's drawn)
 	unsigned interval;              // seconds between checks of its value
 	time_t   last_check;            // in intervals
+	unsigned lbuf_id;               // the line buffer its text is in (see Terminal::lbuf_id), or 0
+	bool     ending;                // its line was saved, to be redrawn elsewhere: stops when next at rest
+	bool at_rest() const { return glint ? offset > width : offset == 0; }   // drawn as it was at first
 };
 
 struct hint_field {              // Where lightbar hints are drawn: an @HINTHERE@ code or a script's choice
@@ -140,6 +143,7 @@ public:
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
 	unsigned lbuf_col{0};              /* Starting column of line buffer */
+	unsigned lbuf_id{0};               /* Incremented when the line buffer begins anew */
 	bool     lbuf_overwrite{false};    /* Line buffer began after moving back to column 0 */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
 	unsigned lbuflen{0};               /* Number of characters in line buffer */
@@ -188,6 +192,7 @@ protected:
 
 private:
 	link_list_t *savedlines{nullptr};
+	std::vector<std::vector<marquee>> saved_marquees; // of each of the savedlines
 	uint8_t utf8_remain{0};
 	bool first_continuation{false};
 	uint32_t codepoint{0};
@@ -279,7 +284,7 @@ public:
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
 	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last},
-	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
+	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_id{t->lbuf_id}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, cur_output_rate{t->cur_output_rate}, saved_output_rate{t->saved_output_rate},
 	    rate_suspended{t->rate_suspended}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf}, insert_shown{t->insert_shown},
@@ -297,6 +302,7 @@ public:
 		hint_field_set = t->hint_field_set;
 		mnebars = std::move(t->mnebars);
 		marquees = std::move(t->marquees);
+		saved_marquees = std::move(t->saved_marquees);
 		row_known = t->row_known;
 		rip_buttons = t->rip_buttons;
 		rip_full_rows = t->rip_full_rows;
@@ -326,7 +332,7 @@ public:
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
 	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last},
-	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
+	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_id{t->lbuf_id}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, cur_output_rate{t->cur_output_rate}, saved_output_rate{t->saved_output_rate},
 	    rate_suspended{t->rate_suspended}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf}, insert_shown{t->insert_shown},
@@ -728,8 +734,13 @@ public:
 		line.end_attr = curatr;
 		line.column = column;
 		snprintf(line.buf, sizeof(line.buf), "%.*s", lbuflen, lbuf);
+		if (listPushNodeData(savedlines, &line, sizeof(line)) == NULL) {
+			lbuflen = 0;
+			return false;
+		}
+		saved_marquees.push_back(save_marquees());
 		lbuflen = 0;
-		return listPushNodeData(savedlines, &line, sizeof(line)) != NULL;
+		return true;
 	}
 
 	virtual bool restoreline() {
@@ -745,9 +756,15 @@ public:
 		// Switch from rputs to term_out()
 		// This way we don't need to re-encode
 		lbuflen = 0;
+		unsigned start_row = row;
+		unsigned start_column = column;
 		sbbs->term_out(line->buf);
 		curatr = line->end_attr;
 		sbbs->curatr = line->end_attr; // or the next attr() may send nothing
+		if (!saved_marquees.empty()) {
+			restore_marquees(std::move(saved_marquees.back()), start_column, start_row);
+			saved_marquees.pop_back();
+		}
 		free(line);
 		return true;
 	}
@@ -779,6 +796,9 @@ public:
 	void scroll_row_colors(unsigned count);
 	void drawn(unsigned width = 1);
 	void erased(unsigned y, unsigned from, unsigned to);
+	void add_marquee(marquee m);
+	std::vector<marquee> save_marquees();
+	void restore_marquees(std::vector<marquee> saved, unsigned x, unsigned y);
 
 	struct mouse_hotspot* add_hotspot(struct mouse_hotspot* spot);
 	struct mouse_hotspot* add_hotspot(char cmd, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);

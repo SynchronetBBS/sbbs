@@ -635,6 +635,7 @@ size_t sbbs_t::term_out(int ich)
 		if (term->lbuflen == 0) {
 			term->latr = curatr;
 			term->lbuf_col = term->column;
+			++term->lbuf_id;
 		}
 		// Historically, beeps don't go into lbuf
 		// hopefully nobody notices and cares, because this would mean
@@ -1062,6 +1063,7 @@ sbbs_t::newline_pause sbbs_t::pause_before_newline() {
 	uint32_t beg_attr = term->latr;
 	uint32_t end_attr = term->curatr;
 	uint     requested_attr = curatr;
+	std::vector<struct marquee> marquees = term->save_marquees();
 	attr(LIGHTGRAY); // Don't let a background color bleed across the erased row
 	term->clearline();
 	unsigned row = term->row;
@@ -1075,6 +1077,7 @@ sbbs_t::newline_pause sbbs_t::pause_before_newline() {
 	attr(beg_attr);
 	term->lbuflen = 0;
 	term_out(line);
+	term->restore_marquees(std::move(marquees), 0, row);
 	term->curatr = end_attr;
 	curatr = requested_attr;
 	return NEWLINE_PROCEED;
@@ -1752,7 +1755,7 @@ bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold
 	m.period = (period < MARQUEE_PERIOD_MIN) ? MARQUEE_PERIOD_MIN : period;
 	m.hold = (hold < 0) ? MARQUEE_HOLD_DEFAULT : hold;
 	m.last_step = xp_timer64();
-	term->marquees.push_back(std::move(m));
+	term->add_marquee(std::move(m));
 	return true;
 }
 
@@ -1828,7 +1831,7 @@ bool sbbs_t::glint_end(uint glint_attr, unsigned period, int hold)
 	m.last_step = xp_timer64();
 	if (m.hold > GLINT_FIRST_DELAY)
 		m.last_step -= m.hold - GLINT_FIRST_DELAY;
-	term->marquees.push_back(std::move(m));
+	term->add_marquee(std::move(m));
 	return true;
 }
 
@@ -1880,7 +1883,7 @@ bool sbbs_t::sparkle_end(uint sparkle_attr, unsigned period, int hold)
 	m.hold = (hold < 0) ? SPARKLE_HOLD_DEFAULT : hold;
 	m.wait = sbbs_random(m.hold + 1);   // a random point in its cycle, so sparkles don't flash together
 	m.last_step = xp_timer64();
-	term->marquees.push_back(std::move(m));
+	term->add_marquee(std::move(m));
 	return true;
 }
 
@@ -2006,7 +2009,7 @@ bool sbbs_t::animate_atcode(const char* code, unsigned x, unsigned y, uint atr, 
 	m.pad_attr = atr;
 	m.interval = interval;
 	m.last_check = time(NULL) / interval;
-	term->marquees.push_back(std::move(m));
+	term->add_marquee(std::move(m));
 	return true;
 }
 
@@ -2172,6 +2175,12 @@ void sbbs_t::marquee_step(void)
 			attr(m.attrs[n]);
 			cp437_out(m.text[n]);
 		}
+	}
+	for (auto it = term->marquees.begin(); it != term->marquees.end();) {
+		if (it->ending && it->at_rest())
+			it = term->marquees.erase(it);
+		else
+			++it;
 	}
 	term->move_to(column, row);
 	attr(atr);
