@@ -104,6 +104,9 @@ class Terminal {
 public:
 	unsigned row{0};                   /* Current row */
 	bool     row_known{true};          /* false: 'row' may be off, e.g. since an external program ran */
+	bool     rip_buttons{false};       /* RIP buttons may be displayed: see check_rip_reset() */
+	unsigned rip_full_rows{0};         /* Dimensions before the first RIP file (and its text window) */
+	unsigned rip_full_cols{0};
 	unsigned getxy_failures{0};        /* Consecutive cursor position requests not answered, for find_cursor() */
 	unsigned column{80};               /* Current column counter (for line counter) */
 	unsigned rows{24};                 /* Current number of Rows for User */
@@ -295,6 +298,9 @@ public:
 		mnebars = std::move(t->mnebars);
 		marquees = std::move(t->marquees);
 		row_known = t->row_known;
+		rip_buttons = t->rip_buttons;
+		rip_full_rows = t->rip_full_rows;
+		rip_full_cols = t->rip_full_cols;
 		getxy_failures = t->getxy_failures;
 		mnebar_x = t->mnebar_x;
 		mnebar_y = t->mnebar_y;
@@ -789,6 +795,7 @@ public:
 	void set_column(unsigned val = 0);
 	void move_to(unsigned x, unsigned y);
 	bool find_cursor();
+	void check_rip_reset();
 	void cond_newline();
 	void cond_blankline();
 	void cond_contline();

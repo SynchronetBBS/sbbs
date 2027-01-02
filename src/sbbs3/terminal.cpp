@@ -411,6 +411,32 @@ bool Terminal::find_cursor()
 	return true;
 }
 
+// Called when a key is received while RIP buttons may be displayed. A click on a
+// button with the "reset screen" flag clears the screen, removes the text window
+// and the buttons, and homes the cursor, but the terminal sends only the button's
+// command. So ask where the cursor is: if it has moved, that's what happened.
+void Terminal::check_rip_reset()
+{
+	unsigned old_row = row;
+	unsigned old_column = column;
+
+	if (!find_cursor()) {
+		marquees.clear();   // may not be on the screen any more
+		row_known = false;
+		return;
+	}
+	if (row == old_row && column == old_column)
+		return;
+	rip_buttons = false;
+	rows = rip_full_rows;
+	cols = rip_full_cols;
+	marquees.clear();
+	clear_hotspots();
+	clear_row_colors(0);
+	lncntr = 0;
+	lastcrcol = 0;
+}
+
 // Moves the cursor to 0-based column 'x' of row 'y'. When 'row' may be off, the
 // distance from it to 'y' is still right, so move up or down by that instead.
 void Terminal::move_to(unsigned x, unsigned y)

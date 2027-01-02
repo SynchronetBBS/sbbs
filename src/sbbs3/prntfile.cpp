@@ -656,9 +656,14 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		rioctl(IOSM | ABORT);
 	}
 	if (rip) {  // may have set a text window, and its commands were counted as displayed text
+		if (term->rip_full_rows == 0) {
+			term->rip_full_rows = term->rows;
+			term->rip_full_cols = term->cols;
+		}
 		term->row_known = false;    // until find_cursor()
+		term->find_cursor();    // first: a key already typed would end getdims()'s wait for its response
 		term->getdims();
-		term->find_cursor();
+		term->rip_buttons = term->supports(RIP);
 	}
 	console = savcon;
 
