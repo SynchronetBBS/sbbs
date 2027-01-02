@@ -930,7 +930,7 @@ function show_menu()
 	}
 	console.putmsg(options.footer, print_mode());
 	if(!bar.usable())
-		console.putmsg(options.command_prompt);
+		console.putmsg(options.command_prompt, P_SAVEATR);
 }
 
 // Returns the item the caller chose, or null if disconnected
@@ -1099,7 +1099,7 @@ function login()
 
 	if(form_usable())
 		return form_login(supplied_name);
-	console.putmsg((options.legacy_prompts ? "NN: \x01[" : "") + options.login_prompt);
+	console.putmsg((options.legacy_prompts ? "NN: \x01[" : "") + options.login_prompt, P_SAVEATR);
 	if(supplied_name && !typed_name)
 		print(str = supplied_name);
 	else {

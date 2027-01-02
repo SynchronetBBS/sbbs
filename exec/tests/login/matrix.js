@@ -17,7 +17,7 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [], printed: [] };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "", marks: "", hotspots: [], erased: [], printed: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
@@ -121,7 +121,7 @@ function run(opts)
 			clear: function () { r.clears++; r.written_at_clear = r.written.length; }, clear_hotspots: function () { r.hotspots = []; }, add_hotspot: function () { r.hotspots.push(Array.prototype.slice.call(arguments)); r.hotspot = r.hotspots[0]; },
 			getkey: function () { return box_keys.length ? box_keys.shift() : "\r"; }, clearkeybuffer: function () { input = []; },
 			print: function (str) { r.printed.push([this.current_column + 1, this.current_row + 1, str]); if (/Leave blank/.test(str)) r.hints++; }, newline: function () {},
-			putmsg: function (str, mode) { if (str === "@CHECKMARK@" || str === " ") r.marks += str; r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); },
+			putmsg: function (str, mode) { if (str === "@CHECKMARK@" || str === " ") r.marks += str; r.text += str; if (/@BOX:/.test(str)) r.modes.push(mode); if (/Login: |Your choice: /.test(str)) r.prompt_modes.push(mode); },
 			strlen: function (str) { return str.length; },
 			cleartoeol: function () { r.erased.push(this.current_row + 1); },
 			ungetkeys: function (str) { r.unget += str; },
@@ -279,7 +279,14 @@ check("form: display file", [r.shown, r.text.indexOf("@BAR:login@")], [["matrixl
 	opts.can_move = true;
 	r = run(opts);
 	check("prompts: " + JSON.stringify(opts), [r.logins, /\S/.test(r.prompts[0])], [["Good"], true]);
+	check("prompts: color kept for the input", r.prompt_modes.slice(-1), [P_SAVEATR]);
 });
+r = run({ keys: ["\r"], names: ["Good"], options: { lightbar: false, form: false } });
+check("command prompt: color kept for the key", r.prompt_modes, [P_SAVEATR, P_SAVEATR]);
+r = run({ keys: ["g"], menu_file: "matrix", options: { menu: "" } });
+check("menu: blank for no display file", r.shown, []);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, menu_file: "matrixlogin", options: { form_menu: "" } });
+check("form: blank for no display file", [r.shown, r.logins], [[], ["Good"]]);
 
 r = run({ keys: ["e", "e"], names: [CON_BACKSPACE, "Good"], can_move: true, options: { login_prompts: 1 } });
 check("form: backspace from an empty login ID", [r.menus.length, r.logins], [2, ["Good"]]);
