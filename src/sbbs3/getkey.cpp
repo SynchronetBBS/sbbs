@@ -165,6 +165,9 @@ char sbbs_t::getkey(int mode)
 		}
 	}
 	getkey_last = getkey_wait(mode);
+	// Not for each character typed in a string
+	if (term->rip_buttons && getkey_last != 0 && !(mode & K_GETSTR))
+		term->check_rip_reset();
 	return getkey_last;
 }
 

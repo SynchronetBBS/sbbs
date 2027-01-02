@@ -987,21 +987,28 @@ int sbbs_t::outchar(char ch)
 	}
 
 	if (ch == FF) {
-		if (term->lncntr > 0 && term->row > 0) {
-			bool bottom = term->row >= term->rows - 1 && term->column == 0;   // a LF would scroll
-			reset_pause();
-			if (!bottom)
-				term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
-			if (!(sys_status & SS_PAUSEOFF)) { // Intentionally ignore UPAUSE here
-				pause();
-				while (term->lncntr && online && !(sys_status & SS_ABORT))
-					pause();
-			}
-		}
+		pause_before_clear();
 	}
 
 	cp437_out(ch);
 	return 0;
+}
+
+// Call before clearing the screen: pauses if there is text on it that may not
+// have been read yet
+void sbbs_t::pause_before_clear()
+{
+	if (term->lncntr < 1 || term->row < 1)
+		return;
+	bool bottom = term->row >= term->rows - 1 && term->column == 0;   // a LF would scroll
+	reset_pause();
+	if (!bottom)
+		term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
+	if (!(sys_status & SS_PAUSEOFF)) { // Intentionally ignore UPAUSE here
+		pause();
+		while (term->lncntr && online && !(sys_status & SS_ABORT))
+			pause();
+	}
 }
 
 int sbbs_t::cls(bool autopause)

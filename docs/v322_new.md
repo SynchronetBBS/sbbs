@@ -571,6 +571,9 @@
   Terminal Server and SBBSecho (#1625, affects v3.19b through v3.21e)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
+- Fix: displaying a RIP menu cleared text that hadn't been read yet, without
+  a pause; the RIP Message Scan Configuration menu (`maincfg.rip`) had the
+  wrong commands
 - Fix: aborting a pause prompt with the spinning cursor enabled left
   the prompt's first character (`[`) on screen
 - Fix: resetting to the terminal's default background color sent
@@ -2312,6 +2315,9 @@
   puts the Yes/No bar that won't fit after it below the question
 - Fix: the system list displayed at logoff (`sbbslist-logoff.js`) kept
   going after the user answered No at a pause
+- The HTML system list (`sbbslist.js html`) is now a searchable gallery of
+  the systems' login screens, with filters, sorting, a full-size viewer and
+  a layout for phones
 - `allusers.js` has a new `/S<code>` edit rule that sets the command
   shell, e.g. `jsexec allusers.js "SHELL SIMPLE" /SNOVICE`
 - Fix: `allusers.js` never matched or edited the last user record
@@ -2578,6 +2584,9 @@
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines
+- `console.getstr()` has a new optional third number argument: the width of the
+  input field. Input that's longer than that, or than the rest of the line
+  without it, scrolls sideways within the field
 - `console.getstr()` sets the new `CON_TAB` flag in `console.status` when Tab
   ended the input, rather than Enter, and with both `K_LEFTEXIT` and `K_TAB`,
   returns when Esc is hit, setting the new `CON_ESC` flag

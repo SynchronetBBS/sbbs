@@ -19,7 +19,7 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, cursor: [], widths: [], text: "", marks: "", hotspots: [], erased: [], printed: [] };
+	var r = { menus: [], logins: [], shown: [], ran: [], written: [], waited: 0, sounds: [], limits: [], modes: [], prompt_modes: [], hints: 0, moves: [], widths: [], logged: [], clears: 0, drawn: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, cursor: [], widths: [], text: "", marks: "", hotspots: [], erased: [], printed: [] };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var passwords = (opts.passwords || []).slice();
@@ -130,7 +130,8 @@ function run(opts)
 			cleartoeol: function () { r.erased.push(this.current_row + 1); },
 			ungetkeys: function (str) { r.unget += str; },
 			status: 0, box_styles: opts.box_styles,
-			getstr: function (str, maxlen, mode) {
+			getstr: function (str, maxlen, mode, width, last) {
+				r.widths.push(last === mode ? width : "mode isn't the last number");
 				this.status &= ~(CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DOWNARROW | CON_TAB | CON_REDRAW | CON_ESC);
 				if (this.status & CON_PASSWORD) {
 					var key = passwords.length ? passwords.shift() : "PW";
@@ -150,6 +151,7 @@ function run(opts)
 			yesno: function () { r.last_written = r.written[r.written.length - 1]; return !!opts.yes; }
 		},
 		print: function () {},
+		log: function (level, str) { r.logged.push(str); log(level, str); },
 		load: function (a, b) {
 			if (a === "modopts.js")
 				return b === "matrix" ? opts.options : b === "logon" ? opts.logon_options : opts.login_options;
@@ -580,8 +582,11 @@ buttons({});
 check("buttons: each command in the first column", r.sent.replace(/!\|[^\r]*\r\n/g, ""), "");
 buttons({ keys: ["e"], names: ["Good"] });
 check("buttons: form", [r.buttons, r.logins, r.passwords, r.boxes], [menu_buttons.concat(form_buttons), ["Good"], ["PW"], 0]);
-check("buttons: form doesn't clear the screen", r.clears_before, 1);
-check("buttons: Tab is sent to the BBS, then as it was", r.sent.match(/\$TAB\w+/g), ["$TABOFF", "$TABOFF", "$TABON"]);
+check("buttons: narrower form clears the screen", r.clears_before, 2);
+check("buttons: Tab is sent to the BBS, then as it was", r.sent.match(/\$TAB\w+/g), ["$TABOFF", "$TABON", "$TABOFF", "$TABON"]);
+buttons({ keys: ["e"], names: ["Good"], options: { form_width: 56 } });
+check("buttons: form that covers the menu doesn't clear the screen", [r.clears_before, r.logins], [1, ["Good"]]);
+check("buttons: Tab is still sent to the BBS over the menu", r.sent.match(/\$TAB\w+/g), ["$TABOFF", "$TABOFF", "$TABON"]);
 check("buttons: none left at log on", r.sent.lastIndexOf("|1K") > r.sent.lastIndexOf("|1U"), true);
 buttons({ keys: ["d"] });
 check("buttons: none left when disconnected", [r.hung_up, r.sent.lastIndexOf("|1K") > r.sent.lastIndexOf("|1U")], [true, true]);
@@ -589,6 +594,8 @@ buttons({ keys: ["e", "d"], names: [CON_ESC] });
 check("buttons: Cancel", [r.buttons, r.logins], [menu_buttons.concat(form_buttons, menu_buttons), []]);
 buttons({ keys: ["e"], names: ["Good"], passwords: [CON_REDRAW, "PW"], logon_options: { fast_logon: true } });
 check("buttons: checkbox clicked", [r.logins, /\|1M00.{15}\^R/.test(r.sent)], [["!Good"], true]);
+buttons({ keys: ["e"], names: ["Good"], passwords: [CON_REDRAW, "PW"], options: { form_width: 10 }, logon_options: { fast_logon: true } });
+check("buttons: form_width leaves room for the checkbox", [r.logins, /\|1M00.{15}\^R/.test(r.sent)], [["!Good"], true]);
 buttons({ keys: ["e"], names: ["Bad", "Good"] });
 function panel_error()
 {
@@ -596,9 +603,9 @@ function panel_error()
 }
 check("buttons: error message in the panel", panel_error().slice(1, 3), [18, " <InvalidLogon> "]);
 buttons({ keys: ["e"], names: ["Bad", "Good"], options: { form_error_row: 15 } });
-check("buttons: error message on its own row", panel_error(), [33, 15, " <InvalidLogon> "]);
+check("buttons: error message on its own row", panel_error(), [32, 15, " <InvalidLogon> "]);
 buttons({ keys: ["e"], names: ["Bad", "Good"], options: { buttons: false, row: 5, form_error_row: 15 } });
-check("text form: error message on its own row", [panel_error(), r.logins], [[33, 15, " <InvalidLogon> "], ["Bad", "Good"]]);
+check("text form: error message on its own row", [panel_error(), r.logins], [[32, 15, " <InvalidLogon> "], ["Bad", "Good"]]);
 buttons({ keys: ["e"], names: ["Bad", "Good"], options: { form_error_row: 25 } });
 check("form_error_row: not on the last row", panel_error()[1], 18);
 buttons({ options: { items: "login,a,hangup", a_key: "^", a_text: "A|B!", a_menu: "a" } });
@@ -782,6 +789,45 @@ check("another background: cleared", clears({ form_background: "x" }), 2);
 check("form placed apart from the menu: cleared", clears({ align: "right", form_align: "center" }), 2);
 check("form on another row: cleared", clears({ row: 2, form_row: 12 }), 2);
 check("form_align the same as align: not cleared", clears({ align: "right", form_align: "right" }), 1);
+// The form's width: the sides and padding, the label, a space and the field
+function form_width(options)
+{
+	var text = run({ keys: ["e"], names: [""], can_move: true, options: options }).text;
+	return 7 + "Password:".length + text.match(/@BAR:password@( *)@BAR@/)[1].length;
+}
+check("form_width: default", form_width({}), 41);
+check("form_width: narrower", form_width({ form_width: 46 }), 46);
+check("form_width: wider", form_width({ form_width: "70" }), 70);
+check("form_width: room for a login ID", form_width({ form_width: 10 }), 41);
+check("form_width: no wider than the screen", form_width({ form_width: 200 }), 79);
+check("form_width: within the margins", form_width({ form_width: 60, form_margin: "20,10" }), 49);
+check("form_width: input scrolls within the fields"
+	, run({ keys: ["e"], names: ["Good"], can_move: true, fields: [{ cmd: "login", x: 30, y: 5, width: 20, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 25, attr: 15 }] }).widths, [20, 25]);
+// The blank columns to the left of the menu's first item and the login box's label
+function left_columns(options)
+{
+	return run({ keys: ["e"], names: [""], can_move: true, options: options }).text.match(/(?:\r\n|@BARATTR:\w+@)(?:@RIGHT:\d+@)?(?:\x01.)*( *)(?:\x01.)*(?:@BAR:E@|Login:)/g)
+		.map(function (line) { return line.replace(/\x01./g, "").match(/ *(?=@BAR:|Login)/)[0].length; }).slice(0, 2);
+}
+function boxes(options)
+{
+	return run({ keys: ["e"], names: [""], can_move: true, options: options }).text.match(/@BOX:DOUBLE[^@]*@/g).slice(0, 2);
+}
+check("padding: default", boxes({}), ["@BOX:DOUBLE@", "@BOX:DOUBLE:2@"]);
+check("padding: none", boxes({ padding: 0, form_padding: "0" }), ["@BOX:DOUBLE:0@", "@BOX:DOUBLE:0@"]);
+check("padding: more, and not a number", boxes({ padding: 4, form_padding: "x" }), ["@BOX:DOUBLE:4@", "@BOX:DOUBLE:2@"]);
+check("padding: default without a border", left_columns({ box: "NONE", title: "" }), [2, 3]);
+check("padding: none without a border", left_columns({ box: "NONE", title: "", padding: 0, form_padding: 0 }), [0, 0]);
+check("padding: 5 without a border", left_columns({ box: "NONE", title: "", padding: 5, form_padding: 5 }), [5, 5]);
+check("form_padding: the fields are as wide", form_width({ form_padding: 0 }), 41);
+check("form_padding: form_width includes it", form_width({ form_padding: 0, form_width: 56 }), 60);
+function margin_warnings(options)
+{
+	return run({ keys: ["e"], names: [""], can_move: true, options: options }).logged.filter(function (str) { return /margin/.test(str); });
+}
+check("margin: a warning when it's not used", margin_warnings({ form_margin: "7,40" }), ["matrix: form_margin not used: 7,40 (leaves 33 columns, needs 40)"]);
+check("margin: no warning when it's used", margin_warnings({ margin: "7,0", form_margin: "0,40" }), []);
+check("form_width: not a number", form_width({ form_width: "wide" }), 41);
 r = run({ keys: ["e"], names: [""], can_move: true, options: { align: "right", margin: "0,2", row: 2, hint_row: 23, form_align: "center", form_margin: 0, form_row: 8 } });
 check("form_align, form_margin: only the form's", r.text.match(/(@MARGIN:[0-9,]+@)?(@BLOCK:[A-Z]+@)?@BOX:DOUBLE/g)
 	, ["@MARGIN:0,2@@BLOCK:RIGHT@@BOX:DOUBLE", "@BOX:DOUBLE", "@MARGIN:0,2@@BLOCK:RIGHT@@BOX:DOUBLE"]);

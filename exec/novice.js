@@ -52,8 +52,12 @@ function get_command(menu)
 	if (!bbs.online)
 		return "";
 	if (key == ';') {
+		// A long command scrolls on the rest of the line, or on the next line
+		// when the prompt has left little room (e.g. on a 40-column screen)
+		if (console.screen_columns - console.current_column <= 20)
+			console.newline();
 		console.print(";");
-		var cmd = console.getstr(100, K_LINEWRAP);
+		var cmd = console.getstr(100);
 		console.aborted = false;
 		console.newline();
 		console.line_counter = 0;
