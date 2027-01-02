@@ -1,6 +1,6 @@
                       Digital Distortion Message Reader
-                                 Version 1.98f
-                           Release date: 2026-12-30
+                                 Version 1.98g
+                           Release date: 2027-01-01
 
                                      by
 
@@ -173,7 +173,8 @@ the attribute code toggle options for those BBS attribute codes. The attribute
 code toggles that will be used are in one of two places:
 - As of April 6, 2025 (for Synchronet 3.21), the attribute code toggles are
   per sub-board, in SCFG > Message Areas > AREA > Message Sub-boards... >
-  SUB-BOARD > Toggle Options > Extra Attribute Codes.
+  SUB-BOARD > Toggle Options > Extra Attribute Codes. Personal email does not
+  have these toggles, so these codes are not converted in personal email.
 - For Synchronet systems before APril 6, 2025, this script will use the
   attribute toggles in SCFG > Message Options > Extra Attribute Codes.
 
