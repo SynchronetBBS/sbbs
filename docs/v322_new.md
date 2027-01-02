@@ -1112,6 +1112,8 @@
   directory used to make the whole list ask for a password. Adding `?login`
   to a listing's URL asks for the password; restricted directories and
   downloads still do too (issue #1399)
+- Fix (JS): `FileBase.get()` and `get_list()` left out the `anon` property of
+  an anonymously uploaded file, except at the maximum level of detail
 - Fix: on a kept-alive connection, a script run for an unauthenticated
   request could see the `user` of an earlier, authenticated one
 - New `ctrl/web_block.ini` refuses requests (403) by request-header

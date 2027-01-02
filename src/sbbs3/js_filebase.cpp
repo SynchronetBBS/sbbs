@@ -304,7 +304,7 @@ set_file_properties(JSContext *cx, JSObject* obj, file_t* f, enum file_detail de
 	        || !JS_DefineProperty(cx, obj, "to_list", STRING_TO_JSVAL(js_str), NULL, NULL, flags)))
 		return false;
 
-	val = BOOLEAN_TO_JSVAL(f->idx.attr & FILE_ANONYMOUS);
+	val = BOOLEAN_TO_JSVAL((f->idx.attr & FILE_ANONYMOUS) != 0);
 	if ((val == JSVAL_TRUE || detail > file_detail_auxdata)
 	    && !JS_DefineProperty(cx, obj, "anon", val, NULL, NULL, flags))
 		return false;
