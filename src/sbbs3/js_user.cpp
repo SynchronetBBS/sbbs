@@ -2076,7 +2076,14 @@ JSObject* js_CreateUserObject(JSContext* cx, JSObject* parent, const char* name
 		if (global_user)
 			p->user = user;
 		p->cached = true;
+	} else { // An existing object may still hold the previous user's data
+		p->storage = {};
+		p->cached = false;
 	}
+	p->mail_waiting.reset();
+	p->mail_read.reset();
+	p->mail_pending.reset();
+	p->spam_waiting.reset();
 
 	JS_SetPrivate(cx, userobj, p);
 
