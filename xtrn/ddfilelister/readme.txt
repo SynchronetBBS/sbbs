@@ -1,6 +1,6 @@
                         Digital Distortion File Lister
-                                 Version 2.38
-                           Release date: 2026-12-02
+                                 Version 2.39
+                           Release date: 2027-01-01
 
                                      by
 
@@ -52,7 +52,10 @@ If the user's terminal does not support ANSI, the file lister will run the
 stock Synchronet file lister interface instead.
 
 Digital Distortion File Lister also supports RIP (Remote Imaging Protocol). If
-the user's terminal supports RIP, then a fully RIP user interface will be used.
+the user's terminal supports RIP, then a fully RIP user interface will be used,
+with a look inspired by BeOS/Haiku. It can be used with the mouse as well as the
+keyboard. This requires ddfilelister_rip.js to be in the same directory as
+ddfilelister.js; if it's not there, the ANSI user interface will be used.
 
 Digital Distortion File Lister makes use of the user's extended description
 setting.  If the user's extended description setting is enabled, the lister
@@ -115,8 +118,11 @@ comprised of the following files:
                              use ddfl_cfg.js to configure options; ddfl_cfg will
                              save to ddfilelister.ini.
 
-- defaultTheme.cfg           The default theme file containing colors used in the
+- defaultTheme.ini           The default theme file containing colors used in the
                              file lister
+
+- ddfilelister_rip.js        The RIP user interface, for terminals that support
+                             RIP graphics
 
 - ddfl_cfg.js                A menu-driven configurator for Digital Distortion
                              File lister - This can be run at the command prompt
@@ -211,7 +217,7 @@ configuration files.  The configuration files are plain text and can be edited
 with any text editor.  These are the configuration files used by Digital
 Distortion File Lister:
 - ddfilelister.cfg: The main configuration file
-- defaultTheme.cfg: The default theme configuration file which defines colors
+- defaultTheme.ini: The default theme configuration file which defines colors
   for items displayed in the file lister.  The name of this file can be
   specified in ddfilelister.cfg, so that alternate "theme" configuration files
   can be used if desired.
@@ -321,7 +327,7 @@ be used; otherwise, an .asc or .msg file will be used if they exist. An .asc or
 .msg file can contain Synchronet attribute codes, so an .asc or .msg file could
 be used for both ANSI and non-ANSI terminals.
 
-The two settings related to the custom header file are are as follows:
+The settings related to the custom header file are as follows:
 
 Setting                              Description
 -------                              -----------
@@ -330,6 +336,10 @@ headerFilenameBase                   Base filename (without extension) of a
 
 headerMaxLines                       The maximum number of lines from the
                                      custom header file to display
+
+headerRIPHeight                      The height of a custom .rip header file, in
+                                     pixels (the screen height is 350). The
+                                     default is 50, and the maximum is 120.
 
 For colors, the convention for the setting names in the theme configuration
 file is that setting names ending in 'Text' are for whole text strings, and the

@@ -45,23 +45,26 @@ require("attr_conv.js", "convertAttrsToSyncPerSysCfg");
 require("file_size.js", "file_size_str");
 var gAvatar = load({}, "avatar_lib.js");
 
-// RIP/RIPScrip support: When the user's terminal supports RIP graphics, the
-// file lister uses RIPLightbarMenu (pixel-based menu with RIP graphics) instead
-// of DDLightbarMenu (ANSI character-cell menu), and all display functions use
-// RIP drawing commands.  The RIP libraries are only loaded when needed to avoid
-// overhead for non-RIP terminals.
-var gUsingRIP = console.term_supports(USER_RIP);
-if (gUsingRIP)
-{
-	require("rip_lib.js", "RIPWindow");
-	require("rip_lightbar_menu.js", "RIPLightbarMenu");
-	require("rip_scrollbar.js", "RIPScrollbar");
-}
-
-
 // Version information
-var LISTER_VERSION = "2.38";
-var LISTER_DATE = "2026-12-02";
+var LISTER_VERSION = "2.39";
+var LISTER_DATE = "2027-01-01";
+
+// RIP support: When the user's terminal supports RIP graphics, the user interface in
+// ddfilelister_rip.js is used.  That's only loaded when it's needed, and if it can't be
+// loaded, then the ANSI interface is used.
+var gUsingRIP = false;
+if (console.term_supports(USER_RIP) && file_exists(js.exec_dir + "ddfilelister_rip.js"))
+{
+	try
+	{
+		load(js.exec_dir + "ddfilelister_rip.js");
+		gUsingRIP = true;
+	}
+	catch (error)
+	{
+		log(LOG_ERR, "DD File Lister: Unable to load the RIP interface: " + error);
+	}
+}
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -136,680 +139,10 @@ var FILENAME_IN_DESC_NEVER = 2;
 
 // File list column indexes (0-based).  The end indexes are one past the last index.
 // These defaults assume an 80-character wide terminal.
-var gListIdxes = {
-	filenameStart: 0
-};
-// The end index of each column includes the trailing space so that
-// highlight colors will highlight the whole field
-gListIdxes.filenameEnd = gListIdxes.filenameStart + 13;
-gListIdxes.fileSizeStart = gListIdxes.filenameEnd;
-gListIdxes.fileSizeEnd = gListIdxes.fileSizeStart + 7;
-gListIdxes.descriptionStart = gListIdxes.fileSizeEnd;
-gListIdxes.descriptionEnd = console.screen_columns - 1; // Leave 1 character remaining on the screen
+var gListIdxes = {};
+setDefaultListColumnIndexes();
 
 
-// RIP layout constants (640x350 pixel graphics viewport)
-var gRIP = null;
-if (gUsingRIP)
-{
-	gRIP = {
-		// Header area at the top
-		HDR_HEIGHT: 50,      // Pixels for the header area
-		// Column label row between header and file list menu
-		COL_HDR_HEIGHT: 10,  // Pixels for the column labels row (8px font + 2px pad)
-		// Command bar at the bottom
-		CMD_BAR_HEIGHT: 16,  // Pixels for the command bar at the bottom
-		CMD_BAR_Y: 334,      // Y position of the command bar (350 - 16)
-		// File list menu area (between column labels and command bar)
-		MENU_X: 0,
-		MENU_Y: 60,          // Below header (50) + column labels (10)
-		MENU_WIDTH: 640,
-		MENU_HEIGHT: 274,    // 334 - 60
-		// Character width in default 8x8 font
-		CHAR_WIDTH: 8,
-		CHAR_HEIGHT: 8,
-		// Max characters per line at 640px wide
-		MAX_CHARS: 80
-	};
-}
-
-// Send a batch of RIP commands to the client (only call when gUsingRIP is true).
-function sendRIP(cmds)
-{
-	console.write("\r!" + cmds + "\r\n");
-}
-
-// Builds RIP commands for a styled header bar at the top of the screen,
-// displaying text in a decorative button-style box (similar to digDistRIPHdr).
-//
-// Parameters:
-//  pText: The text to display in the header
-//  pRIPFont: RIP font number (default: RIP_FONT_TRIPLEX)
-//  pFontSize: Font size (default: 2)
-//  pTextColorNum: Text color (default: RIP_COLOR_BLUE)
-//
-// Return value: RIP command string
-function buildRIPHdr(pText, pRIPFont, pFontSize, pTextColorNum)
-{
-	var fontNum = (typeof pRIPFont === "number" && pRIPFont >= RIP_FONT_DEFAULT && pRIPFont <= RIP_FONT_BOLD ? pRIPFont : RIP_FONT_TRIPLEX);
-	var fontSize = (typeof pFontSize === "number" ? pFontSize : 2);
-	var textColorNum = (typeof pTextColorNum === "number" ? pTextColorNum : RIP_COLOR_BLUE);
-
-	var btnFlags = RIP_BTN_STYLE_CHISEL_EFFECT | RIP_BTN_STYLE_DROPSHADOW_LBL
-	             | RIP_BTN_STYLE_BEVEL | RIP_BTN_STYLE_SUNKEN;
-
-	var rip = RIPKillMouseFields();
-	rip += RIPFontStyleNumeric(fontNum, 0, fontSize, 0);
-	rip += RIPWriteMode(0);
-	rip += RIPButtonStyleNumeric(640, 30, 2, btnFlags, 5, textColorNum, 0, 15, 8, 7, 1, 0, 0, 0, 0);
-	rip += RIPButtonNumeric(0, 0, 640, 48, 0, 0, 0, [pText], "");
-	return rip;
-}
-
-// Draws the column label row ("Filename", "Size", "Description") in the area
-// between the header and the file list menu.  The labels are positioned to
-// align with the columns used in createFileListMenu_RIP's GetItem formatter.
-// This row uses the same dark blue background as the ANSI column header.
-function drawRIPColumnLabels()
-{
-	if (!gUsingRIP)
-		return;
-
-	var colY = gRIP.HDR_HEIGHT; // Top of the column label area (below header)
-	var colH = gRIP.COL_HDR_HEIGHT;
-	// Determine the menu width (matches createFileListMenu_RIP logic).
-	// When extended descriptions are enabled, the menu width matches the ANSI
-	// interface: (gListIdxes.fileSizeEnd + 1) characters * 8px per character.
-	var menuWidth = gRIP.MENU_WIDTH;
-	if (extendedDescEnabled())
-		menuWidth = (gListIdxes.fileSizeEnd + 1) * 8;
-	var totalChars = Math.floor(menuWidth / 8);
-
-	// Column widths must match the format used in createFileListMenu_RIP's GetItem.
-	// Use the same gListIdxes values as the ANSI version for consistency.
-	var fileSizeLen = gListIdxes.fileSizeEnd - gListIdxes.fileSizeStart - 1;
-
-	var rip = "";
-	// Dark background for the column label row
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_BLUE);
-	rip += RIPBarNumeric(0, colY, 639, colY + colH - 1);
-	// Draw column labels in white
-	rip += RIPColorNumeric(RIP_COLOR_WHITE);
-	rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-	rip += RIPTextXYNumeric(2, colY + 1, "Filename");
-	if (extendedDescEnabled())
-	{
-		// "Size" label: right-justified to align with the fixed-width size column.
-		// If the menu will need a scrollbar (more files than visible rows), the
-		// size column is shifted left by the scrollbar width (14px) + gap (2px)
-		// so "Size" ends just before the scrollbar starts.
-		var sbPixels = 0;
-		var menuHeight = gRIP.MENU_HEIGHT;
-		var itemHeight = 16; // Default RIPLightbarMenu item height
-		var maxVisible = Math.floor(menuHeight / itemHeight);
-		if (gFileList.length > maxVisible)
-			sbPixels = 16; // scrollbar width (14) + gap (2)
-		var sizeColStartChar = totalChars - fileSizeLen;
-		// Shift left by scrollbar width in characters (round up to whole chars)
-		var sbChars = Math.ceil(sbPixels / 8);
-		var sizeX = (sizeColStartChar + fileSizeLen - 4 - sbChars) * 8; // "Size" is 4 chars
-		rip += RIPTextXYNumeric(sizeX, colY + 1, "Size");
-		// "Description" label: in the separate panel to the right of the menu.
-		// Position matches displayFileExtDescOnMainScreen_RIP: (menuWidthChars + 1) * 8
-		var menuWidthChars = gListIdxes.fileSizeEnd + 1;
-		var descLabelX = (menuWidthChars + 1) * 8;
-		rip += RIPTextXYNumeric(descLabelX, colY + 1, "Description");
-	}
-	else
-	{
-		// Non-extended layout: filename + size + description in one row.
-		// The GetItem format is: "%-filenameLen_s %fileSizeLen_s %-shortDescLen_s"
-		// So the size column spans characters (filenameLen+1) to (filenameLen+fileSizeLen).
-		// Right-align "Size" within that column, and start "Description" after the
-		// trailing space that follows the size column.
-		var filenameLen = gListIdxes.filenameEnd - gListIdxes.filenameStart;
-		// "Size" (4 chars) right-aligned within the fileSizeLen-wide column:
-		// the column ends at character (filenameLen + 1 + fileSizeLen - 1),
-		// so "Size" starts at (filenameLen + 1 + fileSizeLen - 4).
-		//var sizeX = (filenameLen + 1 + fileSizeLen - 4) * 8;
-		var sizeX = (filenameLen + 1 + fileSizeLen - 4) * 8;
-		sizeX += 4;
-		rip += RIPTextXYNumeric(sizeX, colY + 1, "Size");
-		// "Description" starts one space after the size column ends
-		var descX = (filenameLen + 1 + fileSizeLen + 1) * 8;
-		descX += 4;
-		rip += RIPTextXYNumeric(descX, colY + 1, "Description");
-	}
-	rip += RIPGotoXYNumeric(0, 0);
-	sendRIP(rip);
-}
-
-// Displays a bordered, scrollable text dialog using RIP graphics.
-// This is the RIP equivalent of displayBorderedFrameAndDoInputLoop() — it serves
-// the same purpose (showing scrollable text in a bordered window) but draws
-// everything with RIP pixel graphics instead of ANSI character-cell graphics.
-//
-// The dialog consists of:
-//  - A 3D beveled border (outer raised + inner sunken, "chisel" style)
-//  - An optional title rendered in the top border area
-//  - A content area showing plain-text lines in the default 8x8 RIP font
-//  - A RIPScrollbar on the right side when content exceeds the visible area
-//
-// The user can scroll with arrow keys, Page Up/Down, Home/End, and exit with
-// Q, Enter, ESC, or any key in pAdditionalQuitKeys.
-//
-// Parameters:
-//  pX, pY, pWidth, pHeight: Dialog position and size in pixels
-//  pTitle: Optional title text for the top of the dialog
-//  pLines: Array of text strings to display (plain text, no Ctrl-A codes)
-//  pAdditionalQuitKeys: Optional string of additional keys to close the dialog
-function showRIPTextDialog(pX, pY, pWidth, pHeight, pTitle, pLines, pAdditionalQuitKeys, pPostDrawCallback)
-{
-	// The top border is thicker (16px) to make room for the title text, while
-	// the side and bottom borders use the standard 7px inset.
-	var sideInset = 7;    // Left, right, and bottom border thickness
-	var topInset = 16;    // Top border thickness (room for title text)
-	var contentX = pX + sideInset;
-	var contentY = pY + topInset;
-	var contentW = pWidth - 2 * sideInset;
-	var contentH = pHeight - topInset - sideInset; // Top is thicker than bottom
-	var lineHeight = 10; // 8px font height + 2px inter-line spacing
-	var maxVisibleLines = Math.floor(contentH / lineHeight);
-	var charsPerLine = Math.floor(contentW / 8); // 8 pixels per character
-	var needsScrollbar = (pLines.length > maxVisibleLines);
-	var sbWidth = 14;
-	var sbGap = 2;
-	// If a scrollbar is needed, reduce the text area width to make room for it
-	if (needsScrollbar)
-		charsPerLine = Math.floor((contentW - sbWidth - sbGap) / 8);
-	var textRightX = contentX + charsPerLine * 8; // Right edge of text area
-	var topLine = 0; // Index of the first visible line (scroll position)
-
-	// Build and send the border with a thicker top area for the title
-	var rip = "";
-	// Surface color fills the entire dialog area
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_BLUE);
-	rip += RIPBarNumeric(pX, pY, pX + pWidth - 1, pY + pHeight - 1);
-	// Outer bevel: bright top/left (2px edges)
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_WHITE);
-	rip += RIPBarNumeric(pX, pY, pX + pWidth - 1, pY + 1);
-	rip += RIPBarNumeric(pX, pY + 2, pX + 1, pY + pHeight - 1);
-	// Outer bevel: dark bottom/right (2px edges)
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_DK_GRAY);
-	rip += RIPBarNumeric(pX, pY + pHeight - 2, pX + pWidth - 1, pY + pHeight - 1);
-	rip += RIPBarNumeric(pX + pWidth - 2, pY, pX + pWidth - 1, pY + pHeight - 3);
-	// Inner bevel sits below the title area on top, standard position elsewhere
-	var ix0 = pX + 4;
-	var iy0 = pY + topInset - 3; // Inner bevel top edge just above content
-	var ix1 = pX + pWidth - 5;
-	var iy1 = pY + pHeight - 5;
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_DK_GRAY);
-	rip += RIPBarNumeric(ix0, iy0, ix1, iy0 + 1);
-	rip += RIPBarNumeric(ix0, iy0 + 2, ix0 + 1, iy1);
-	// Inner bevel: bright bottom/right
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_WHITE);
-	rip += RIPBarNumeric(ix0, iy1 - 1, ix1, iy1);
-	rip += RIPBarNumeric(ix1 - 1, iy0, ix1, iy1 - 2);
-	// Content background (black area inside the inner bevel)
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_BLACK);
-	rip += RIPBarNumeric(contentX, contentY, contentX + contentW - 1, contentY + contentH - 1);
-	// Title text centered in the thicker top border area (between outer and inner bevel)
-	if (typeof pTitle === "string" && pTitle.length > 0)
-	{
-		rip += RIPColorNumeric(RIP_COLOR_WHITE);
-		rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-		// Center the title in the thicker top border area (vertically centered
-		// between the outer bevel top edge and the inner bevel top edge)
-		var titleX = pX + Math.floor((pWidth - pTitle.length * 8) / 2);
-		var titleY = pY + Math.floor((topInset - 8) / 2); // 8px font height
-		rip += RIPTextXYNumeric(titleX, titleY, pTitle);
-	}
-	sendRIP(rip);
-
-	// Create scrollbar if needed
-	var scrollbar = null;
-	if (needsScrollbar)
-	{
-		var sbX = textRightX + sbGap;
-		scrollbar = new RIPScrollbar(sbX, contentY, sbWidth, contentH);
-		scrollbar.setScrollState(pLines.length, maxVisibleLines, 0);
-		scrollbar.computeLayout();
-		// Draw the scrollbar visuals and register its mouse regions so that
-		// clicking the up/down arrows, track areas, and thumb actually works.
-		sendRIP(scrollbar.buildFullRIP() + scrollbar.buildMouseRegionsRIP());
-	}
-
-	// Redraws the visible portion of the text content and updates the scrollbar
-	// thumb position.  Called once initially and again whenever the user scrolls.
-	// All drawing is batched into a single sendRIP call for efficiency.
-	function drawVisibleLines()
-	{
-		var drawRip = "";
-		// Clear the text content area (but not the scrollbar area)
-		drawRip += RIPFillStyleNumeric(1, RIP_COLOR_BLACK);
-		drawRip += RIPBarNumeric(contentX, contentY, textRightX - 1, contentY + contentH - 1);
-		// Draw each visible line of text
-		drawRip += RIPColorNumeric(RIP_COLOR_LT_GRAY);
-		drawRip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-		var visCount = Math.min(maxVisibleLines, pLines.length - topLine);
-		for (var li = 0; li < visCount; ++li)
-		{
-			var lineText = pLines[topLine + li].substring(0, charsPerLine);
-			drawRip += RIPTextXYNumeric(contentX, contentY + li * lineHeight + 1, lineText);
-		}
-		// Update the scrollbar thumb and mouse regions to reflect the new
-		// scroll position.  The mouse regions must be rebuilt because the
-		// thumb has moved, changing the track areas above/below it.
-		if (scrollbar !== null)
-		{
-			scrollbar.topIndex = topLine;
-			drawRip += scrollbar.buildThumbRIP();
-			drawRip += scrollbar.buildMouseRegionsRIP();
-		}
-		drawRip += RIPGotoXYNumeric(0, 0);
-		sendRIP(drawRip);
-	}
-
-	drawVisibleLines();
-
-	// If a post-draw callback was provided (e.g., to overlay an avatar in the
-	// text window after the dialog graphics are rendered), call it now — after
-	// the initial draw but before the input loop starts.
-	if (typeof pPostDrawCallback === "function")
-		pPostDrawCallback();
-
-	// Scroll input loop: wait for user keypresses and scroll the visible content.
-	// Only redraws when the scroll position actually changes.
-	var maxTopLine = Math.max(0, pLines.length - maxVisibleLines);
-	while (bbs.online && !js.terminated)
-	{
-		var key = console.getkey(K_NOCRLF | K_NOECHO | K_NOSPIN);
-		var keyUpper = key.toUpperCase();
-		if (keyUpper == "Q" || key == "\x1b" || key == "\r")
-			break;
-		if (typeof pAdditionalQuitKeys === "string" && pAdditionalQuitKeys.indexOf(key) > -1)
-			break;
-
-		var oldTop = topLine;
-		var ch = key.charCodeAt(0);
-		// Handle scrollbar mouse clicks: the RIPScrollbar's mouse regions send
-		// high-byte character codes when the user clicks the up/down arrows or
-		// the track areas above/below the thumb.
-		if (scrollbar !== null && ch === scrollbar.mouseChars.scrollUp)
-		{
-			if (topLine > 0) --topLine;
-		}
-		else if (scrollbar !== null && ch === scrollbar.mouseChars.scrollDn)
-		{
-			if (topLine < maxTopLine) ++topLine;
-		}
-		else if (scrollbar !== null && ch === scrollbar.mouseChars.trackPgUp)
-		{
-			topLine = Math.max(0, topLine - maxVisibleLines);
-		}
-		else if (scrollbar !== null && ch === scrollbar.mouseChars.trackPgDn)
-		{
-			topLine = Math.min(maxTopLine, topLine + maxVisibleLines);
-		}
-		else if (scrollbar !== null && ch === scrollbar.mouseChars.thumbDrag)
-		{
-			// Read the Y coordinate digits sent by the $Y$ text variable
-			var yStr = "";
-			for (var d = 0; d < 4; ++d)
-			{
-				var dc = console.inkey(0, 500);
-				if (dc === "")
-					break;
-				yStr += dc;
-			}
-			var mouseY = parseInt(yStr, 10);
-			var sbL = scrollbar._layout;
-			if (!isNaN(mouseY) && sbL.trackHeight > 0)
-			{
-				var thumb = scrollbar.getThumbGeometry();
-				var thumbRange = sbL.trackHeight - thumb.h;
-				if (thumbRange > 0)
-				{
-					var clampedY = Math.max(sbL.trackTop, Math.min(sbL.trackBot, mouseY));
-					var relY = clampedY - sbL.trackTop;
-					topLine = Math.round(relY * maxTopLine / thumbRange);
-					topLine = Math.max(0, Math.min(maxTopLine, topLine));
-				}
-			}
-		}
-		else
-		{
-			switch (key)
-			{
-				case KEY_UP:
-					if (topLine > 0) --topLine;
-					break;
-				case KEY_DOWN:
-					if (topLine < maxTopLine) ++topLine;
-					break;
-				case KEY_PAGEUP:
-					topLine = Math.max(0, topLine - maxVisibleLines);
-					break;
-				case KEY_PAGEDN:
-					topLine = Math.min(maxTopLine, topLine + maxVisibleLines);
-					break;
-				case KEY_HOME:
-					topLine = 0;
-					break;
-				case KEY_END:
-					topLine = maxTopLine;
-					break;
-			}
-		}
-		if (topLine !== oldTop)
-			drawVisibleLines();
-	}
-}
-
-// Draws a command bar at the bottom of the RIP screen showing available actions.
-function writeRIPCommandBar()
-{
-	if (!gUsingRIP)
-		return;
-	var rip = "";
-	// Draw the command bar background
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_LT_GRAY);
-	rip += RIPBarNumeric(0, gRIP.CMD_BAR_Y, 639, 349);
-	// Draw the command labels
-	rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-	var commands = [
-		{ key: "I", label: "Info" },
-		{ key: "V", label: "View" },
-		{ key: "B", label: "Batch" },
-		{ key: "D", label: "DL" },
-		{ key: "E", label: "ExtDesc" },
-		{ key: "?", label: "Help" },
-		{ key: "Q", label: "Quit" }
-	];
-	var cmdX = 4;
-	for (var ci = 0; ci < commands.length; ++ci)
-	{
-		// Hotkey in highlight color
-		rip += RIPColorNumeric(RIP_COLOR_RED);
-		rip += RIPTextXYNumeric(cmdX, gRIP.CMD_BAR_Y + 4, commands[ci].key);
-		cmdX += 8;
-		// Label in normal color
-		rip += RIPColorNumeric(RIP_COLOR_BLACK);
-		rip += RIPTextXYNumeric(cmdX, gRIP.CMD_BAR_Y + 4, commands[ci].label);
-		cmdX += (commands[ci].label.length + 1) * 8;
-	}
-	rip += RIPGotoXYNumeric(0, 0);
-	sendRIP(rip);
-}
-
-// RIP version of showFileInfo: Displays file metadata in a RIP bordered dialog.
-function showFileInfo_RIP(pFileList, pFileIdx)
-{
-	if (pFileIdx < 0 || pFileIdx >= pFileList.length)
-		return null;
-
-	var fileMetadata = pFileList[pFileIdx];
-	// Get extended file info from the filebase
-	var extInfo = getFileInfoFromFilebase(pFileIdx);
-	if (extInfo !== null)
-	{
-		for (var prop in extInfo)
-			if (extInfo.hasOwnProperty(prop) && typeof fileMetadata[prop] === "undefined")
-				fileMetadata[prop] = extInfo[prop];
-	}
-
-	// Build the info lines as plain text
-	var lines = [];
-	lines.push("Filename: " + fileMetadata.name);
-	lines.push("Size: " + file_size_str(fileMetadata.size, null, FILE_SIZE_PRECISION));
-	if (typeof fileMetadata.desc === "string" && fileMetadata.desc.length > 0)
-		lines.push("Desc: " + strip_ctrl(fileMetadata.desc));
-	if (typeof fileMetadata.dirCode === "string" && file_area.dir.hasOwnProperty(fileMetadata.dirCode))
-	{
-		var dirObj = file_area.dir[fileMetadata.dirCode];
-		lines.push("Library: " + file_area.lib_list[dirObj.lib_index].description);
-		lines.push("Directory: " + dirObj.description);
-	}
-	if (typeof fileMetadata.author === "string" && fileMetadata.author.length > 0)
-		lines.push("Author: " + fileMetadata.author);
-	if (typeof fileMetadata.author_org === "string" && fileMetadata.author_org.length > 0)
-		lines.push("Group: " + fileMetadata.author_org);
-	if (typeof fileMetadata.from === "string" && fileMetadata.from.length > 0)
-		lines.push("Uploaded by: " + fileMetadata.from);
-	if (typeof fileMetadata.time === "number" && fileMetadata.time > 0)
-		lines.push("File date: " + system.datestr(fileMetadata.time));
-	if (typeof fileMetadata.added === "number" && fileMetadata.added > 0)
-		lines.push("Added: " + system.datestr(fileMetadata.added));
-	if (typeof fileMetadata.last_downloaded === "number" && fileMetadata.last_downloaded > 0)
-		lines.push("Last downloaded: " + system.datestr(fileMetadata.last_downloaded));
-	if (typeof fileMetadata.times_downloaded === "number")
-		lines.push("Times downloaded: " + fileMetadata.times_downloaded);
-	// Extended description: word-wrap to fit within the dialog's content width.
-	// The dialog is 560px wide; with 7px side inset on each side, the content
-	// area is 546px wide, minus scrollbar = ~65 chars per line.
-	var dlgCharsPerLine = 63;
-	if (typeof fileMetadata.extdesc === "string" && fileMetadata.extdesc.length > 0)
-	{
-		lines.push("");
-		lines.push("--- Extended Description ---");
-		var extdRawLines = strip_ctrl_a(fileMetadata.extdesc).replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-		for (var ei = 0; ei < extdRawLines.length; ++ei)
-		{
-			var eLine = extdRawLines[ei];
-			// Word-wrap long lines to fit within the dialog content width
-			while (eLine.length > dlgCharsPerLine)
-			{
-				var breakAt = eLine.lastIndexOf(" ", dlgCharsPerLine);
-				if (breakAt <= 0)
-					breakAt = dlgCharsPerLine;
-				lines.push(eLine.substring(0, breakAt));
-				eLine = eLine.substring(breakAt).replace(/^\s+/, "");
-			}
-			lines.push(eLine);
-		}
-	}
-
-	// If the uploader has an avatar, retrieve it so we can overlay it on the
-	// dialog.  Avatars are 10 chars wide x 6 lines tall in CP437 with
-	// Synchronet Ctrl-A color codes.
-	var avatarLines = [];
-	if (gSettings.displayUserAvatars && typeof fileMetadata.from === "string" && fileMetadata.from.length > 0)
-		avatarLines = getAvatarArray(fileMetadata.from);
-
-	// Display in a RIP text dialog (centered, nearly full-screen).
-	// If an avatar is available, pass a post-draw callback so the avatar is
-	// rendered to the text window overlay after the dialog's RIP graphics are
-	// drawn but before the input loop starts.  The text window is a separate
-	// layer that sits on top of the RIP graphics viewport, so CP437 box-drawing
-	// characters render natively using the terminal's built-in font.
-	var dlgX = 40, dlgY = 10, dlgW = 560, dlgH = 330;
-	var avatarCallback = null;
-	if (avatarLines.length > 0)
-	{
-		avatarCallback = function() {
-			// Calculate text cell position for the avatar.
-			// Place it at the top-right of the dialog content area.
-			// With 8px/char horizontally and 14px/char vertically (standard VGA
-			// text mode 80x25), convert the dialog's pixel coordinates to text cells.
-			var avatarPixelX = dlgX + dlgW - (gAvatar.defs.width * 8) - 16;
-			var avatarPixelY = dlgY + 30; // Below the dialog title
-			var avatarTextCol = Math.floor(avatarPixelX / 8);
-			var avatarTextRow = Math.floor(avatarPixelY / 14);
-			// Position the cursor in the text window via RIPGotoXY, then write
-			// each avatar line with console.print() which converts Ctrl-A codes
-			// to ANSI escape sequences for native CP437 glyph rendering.
-			for (var ai = 0; ai < avatarLines.length; ++ai)
-			{
-				sendRIP(RIPGotoXYNumeric(avatarTextCol, avatarTextRow + ai));
-				console.print(avatarLines[ai]);
-			}
-		};
-	}
-	showRIPTextDialog(dlgX, dlgY, dlgW, dlgH, "File Information", lines, "", avatarCallback);
-
-	// Redraw the main screen after dialog closes
-	return {
-		exitNow: false,
-		reDrawListerHeader: true,
-		reDrawCmdBar: true,
-		reDrawMainScreenContent: true,
-		reDrawHeaderTextOnly: false,
-		continueFileLister: true,
-		fileListPartialRedrawInfo: null
-	};
-}
-
-// RIP version of displayHelpScreen
-function displayHelpScreen_RIP()
-{
-	// Center the version and date strings within the dialog content width.
-	// The dialog is 520px wide with 7px side insets = 506px content = 63 chars.
-	var dlgChars = 63;
-	var versionStr = "DD File Lister v" + LISTER_VERSION;
-	var dateStr = LISTER_DATE;
-	var versionPad = Math.max(0, Math.floor((dlgChars - versionStr.length) / 2));
-	var datePad = Math.max(0, Math.floor((dlgChars - dateStr.length) / 2));
-	var helpLines = [
-		format("%" + (versionPad + versionStr.length) + "s", versionStr),
-		format("%" + (datePad + dateStr.length) + "s", dateStr),
-		"",
-		"DD File Lister - Help",
-		"",
-		"Navigation:",
-		"  Up/Down arrows: Move selection",
-		"  PageUp/PageDown: Scroll by page",
-		"  Home/End: Jump to first/last item",
-		"  Enter: Execute selected command",
-		"  Space: Toggle file selection (multi-select)",
-		"",
-		"Commands:",
-		"  I - View file information",
-		"  V - View/type file contents",
-		"  B - Add to batch download queue",
-		"  D - Download file",
-		"  E - Toggle extended descriptions",
-		"  ? - This help screen",
-		"  Q - Quit file lister",
-		"",
-		"Mouse: Click menu items to select them.",
-		"       Use scrollbar to scroll the list."
-	];
-	if (user.is_sysop)
-	{
-		helpLines.push("");
-		helpLines.push("Sysop Commands:");
-		helpLines.push("  DEL - Delete selected file(s)");
-		helpLines.push("  ! - Sysop command list");
-	}
-	showRIPTextDialog(60, 30, 520, 290, "Help", helpLines);
-}
-
-// Displays a RIP yes/no dialog box with the given prompt question.
-// Returns true if the user chooses "Yes", false if "No" or aborts.
-//
-// Parameters:
-//  pQuestion: The question text to display
-//  pDefaultYes: Boolean - Whether "Yes" is the default (default: true)
-function showRIPYesNoDialog(pQuestion, pDefaultYes)
-{
-	var defaultYes = (typeof pDefaultYes === "boolean" ? pDefaultYes : true);
-	// Dialog dimensions and position (centered on screen)
-	var dlgW = 420;
-	var dlgH = 70;
-	var dlgX = Math.floor((640 - dlgW) / 2);
-	var dlgY = Math.floor((350 - dlgH) / 2);
-	var btnW = 60;
-	var btnH = 18;
-	var btnY = dlgY + dlgH - btnH - 10;
-	var btnGap = 20;
-	// Center the two buttons horizontally within the dialog
-	var totalBtnW = 2 * btnW + btnGap;
-	var btnStartX = dlgX + Math.floor((dlgW - totalBtnW) / 2);
-	var yesBtnX = btnStartX;
-	var noBtnX = btnStartX + btnW + btnGap;
-
-	// Draw the dialog box
-	var rip = "";
-	// Dialog background with beveled border
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_LT_GRAY);
-	rip += RIPBarNumeric(dlgX, dlgY, dlgX + dlgW - 1, dlgY + dlgH - 1);
-	// Outer bevel: bright top/left
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_WHITE);
-	rip += RIPBarNumeric(dlgX, dlgY, dlgX + dlgW - 1, dlgY + 1);
-	rip += RIPBarNumeric(dlgX, dlgY + 2, dlgX + 1, dlgY + dlgH - 1);
-	// Outer bevel: dark bottom/right
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_DK_GRAY);
-	rip += RIPBarNumeric(dlgX, dlgY + dlgH - 2, dlgX + dlgW - 1, dlgY + dlgH - 1);
-	rip += RIPBarNumeric(dlgX + dlgW - 2, dlgY, dlgX + dlgW - 1, dlgY + dlgH - 3);
-	// Question text (centered, in black on the light gray background)
-	var questionText = strip_ctrl(pQuestion);
-	var maxChars = Math.floor((dlgW - 16) / 8);
-	if (questionText.length > maxChars)
-		questionText = questionText.substring(0, maxChars);
-	var textX = dlgX + Math.floor((dlgW - questionText.length * 8) / 2);
-	rip += RIPColorNumeric(RIP_COLOR_BLACK);
-	rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-	rip += RIPTextXYNumeric(textX, dlgY + 10, questionText);
-
-	// "Yes" button (raised bevel)
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_LT_GRAY);
-	rip += RIPBarNumeric(yesBtnX, btnY, yesBtnX + btnW - 1, btnY + btnH - 1);
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_WHITE);
-	rip += RIPBarNumeric(yesBtnX, btnY, yesBtnX + btnW - 1, btnY);
-	rip += RIPBarNumeric(yesBtnX, btnY, yesBtnX, btnY + btnH - 1);
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_DK_GRAY);
-	rip += RIPBarNumeric(yesBtnX, btnY + btnH - 1, yesBtnX + btnW - 1, btnY + btnH - 1);
-	rip += RIPBarNumeric(yesBtnX + btnW - 1, btnY, yesBtnX + btnW - 1, btnY + btnH - 1);
-	rip += RIPColorNumeric(RIP_COLOR_BLACK);
-	var yesTextX = yesBtnX + Math.floor((btnW - 3 * 8) / 2); // "Yes" = 3 chars
-	rip += RIPTextXYNumeric(yesTextX, btnY + 5, "Yes");
-
-	// "No" button (raised bevel)
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_LT_GRAY);
-	rip += RIPBarNumeric(noBtnX, btnY, noBtnX + btnW - 1, btnY + btnH - 1);
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_WHITE);
-	rip += RIPBarNumeric(noBtnX, btnY, noBtnX + btnW - 1, btnY);
-	rip += RIPBarNumeric(noBtnX, btnY, noBtnX, btnY + btnH - 1);
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_DK_GRAY);
-	rip += RIPBarNumeric(noBtnX, btnY + btnH - 1, noBtnX + btnW - 1, btnY + btnH - 1);
-	rip += RIPBarNumeric(noBtnX + btnW - 1, btnY, noBtnX + btnW - 1, btnY + btnH - 1);
-	rip += RIPColorNumeric(RIP_COLOR_BLACK);
-	var noTextX = noBtnX + Math.floor((btnW - 2 * 8) / 2); // "No" = 2 chars
-	rip += RIPTextXYNumeric(noTextX, btnY + 5, "No");
-
-	// Mouse regions for the buttons (0xD0 = Yes, 0xD1 = No)
-	rip += RIPKillMouseFields();
-	rip += RIPMouseNumeric(0, yesBtnX, btnY, yesBtnX + btnW - 1, btnY + btnH - 1,
-	                       true, false, 0, String.fromCharCode(0xD0));
-	rip += RIPMouseNumeric(0, noBtnX, btnY, noBtnX + btnW - 1, btnY + btnH - 1,
-	                       true, false, 0, String.fromCharCode(0xD1));
-	rip += RIPGotoXYNumeric(0, 0);
-	sendRIP(rip);
-
-	// Input loop: wait for Y, N, Enter (uses default), ESC (No), or mouse click
-	var result = defaultYes;
-	while (bbs.online && !js.terminated)
-	{
-		var key = console.getkey(K_NOCRLF | K_NOECHO | K_NOSPIN);
-		var ch = key.charCodeAt(0);
-		if (key.toUpperCase() === "Y" || ch === 0xD0)
-		{
-			result = true;
-			break;
-		}
-		else if (key.toUpperCase() === "N" || ch === 0xD1 || key === "\x1b")
-		{
-			result = false;
-			break;
-		}
-		else if (key === "\r")
-		{
-			// Enter uses the default
-			break;
-		}
-	}
-	return result;
-}
 
 ///////////////////////////////////////////////////////////////////////////////
 // Script execution code
@@ -831,7 +164,7 @@ var gSettings = readConfigFile();
 // In case a custom file list header filename is specified, keep an array of
 // text lines read from that file.
 var gCustomFileListHdrLines = [];
-// For RIP terminals, check for a .rip version of the custom header file.
+// For the RIP interface, check for a .rip version of the custom header file.
 // If a custom header is configured (e.g. "header.ans"), look for a matching
 // .rip file (e.g. "header.rip") first.  If found, it will be displayed as
 // RIP graphics; otherwise, fall back to loading the text/ANSI version.
@@ -855,7 +188,7 @@ var gRunningAsLoadableModule = parseArgs(argv);
 
 // If set to use the traditional (non-lightbar) UI and if set to use the Synchronet
 // stock file lister, then do so instead of using ddfilelister's traditional UI.
-// RIP terminals always use the lightbar interface (via RIPLightbarMenu).
+// The RIP interface is used regardless of those settings.
 if (!gUsingRIP && (!gSettings.useLightbarInterface || !console.term_supports(USER_ANSI)) && gSettings.traditionalUseSyncStock)
 {
 	var exitCode = 0;
@@ -879,6 +212,8 @@ console.line_counter = 0;
 // and exit
 if (Boolean(gListBehavior & FL_VIEW))
 {
+	// This uses Synchronet's prompts rather than the file list, so the RIP interface isn't used
+	gUsingRIP = false;
 	exit(doFileView(gDirCode, gFilespec));
 }
 
@@ -919,124 +254,25 @@ if (gFileList.length == 0)
 	exit(0);
 }
 
-// Construct and display the menu/command bar at the bottom of the screen
-var gFileMenuBar = new DDFileMenuBar({ x: 1, y: console.screen_rows });
-
-// --- Screen initialization ---
-// For RIP terminals: clear the graphics viewport, draw the RIP header and command bar.
-// For ANSI terminals: clear the screen with ANSI and display the text-based header.
-// The RIP path avoids RIPResetWindows() to prevent SyncTerm's reinit_screen() delay
-// (see uselect_rip.js for details on this issue).
-if (gUsingRIP)
+// The menu/command bar at the bottom of the screen and the file list menu (which are not
+// used for the RIP interface, except that it has its own object for gFileListMenu)
+var gFileMenuBar = null;
+var gFileListMenu = null;
+if (!gUsingRIP)
 {
-	sendRIP(RIPKillMouseFields()
-	        + RIPFillStyleNumeric(1, RIP_COLOR_BLACK)
-	        + RIPBarNumeric(0, 0, 639, 349)
-	        + RIPNoMore());
-	if ((gListBehavior & FL_NO_HDR) != FL_NO_HDR)
-		displayFileLibAndDirHeader(false, null, false);
-	writeRIPCommandBar();
-}
-else
-{
+	gFileMenuBar = new DDFileMenuBar({ x: 1, y: console.screen_rows });
+	// Clear the screen and display the header
 	console.clear("\x01n");
 	if ((gListBehavior & FL_NO_HDR) != FL_NO_HDR)
 		displayFileLibAndDirHeader(false, null, !gSettings.useLightbarInterface || !console.term_supports(USER_ANSI));
+	// Create the file list menu (must be done after displaying the header, since that sets
+	// gNumHeaderLinesDisplayed, which determines where the menu starts)
+	gFileListMenu = createFileListMenu(gFileMenuBar.getAllActionKeysStr(true, true) + KEY_LEFT + KEY_RIGHT + KEY_DEL /*+ CTRL_C*/);
 }
 
-// Create the file list menu.  For RIP, this creates a RIPLightbarMenu (via
-// createFileListMenu_RIP); for ANSI, a DDLightbarMenu.  Both share the same
-// functional interface (NumItems, GetItem, selectedItemIdx, lastUserInput, etc.)
-// so the main input loops below can use the same property names.
-// Must be called after displayFileLibAndDirHeader() because the header display
-// sets gNumHeaderLinesDisplayed, which determines the ANSI menu's start row.
-var gFileListMenu = createFileListMenu(gFileMenuBar.getAllActionKeysStr(true, true) + KEY_LEFT + KEY_RIGHT + KEY_DEL /*+ CTRL_C*/);
-
-// --- RIP lightbar UI main loop ---
-// The RIPLightbarMenu.GetVal() method draws the menu, handles scrolling/selection
-// internally via RIP graphics, and returns when the user presses a quit key (one
-// of the command bar hotkeys, arrow keys for bar navigation, Q, or ESC).  The
-// lastUserInput property tells us which key was pressed so we can dispatch the
-// appropriate action.  After each action, we redraw the RIP screen as needed
-// (the RIP graphics viewport must be fully redrawn after dialogs that overlay it).
+// The user interface
 if (gUsingRIP)
-{
-	var continueDoingFileList = true;
-	while (continueDoingFileList)
-	{
-		// Clear multi-select state for this iteration so previously-selected items
-		// from a batch download don't carry over.
-		for (var prop in gFileListMenu.selectedItemIndexes)
-			delete gFileListMenu.selectedItemIndexes[prop];
-		var actionRetObj = null;
-		var currentActionVal = null;
-		// GetVal(null, selectedItemIndexes): null means no draw callback (the menu
-		// draws itself internally), second param shares the multi-select state.
-		var userChoice = gFileListMenu.GetVal(null, gFileListMenu.selectedItemIndexes);
-		var lastUserInputUpper = gFileListMenu.lastUserInput != null ? gFileListMenu.lastUserInput.toUpperCase() : null;
-		if (lastUserInputUpper == null || lastUserInputUpper == "Q" || console.aborted)
-			continueDoingFileList = false;
-		else if (lastUserInputUpper == KEY_LEFT)
-			gFileMenuBar.decrementMenuItemAndRefresh();
-		else if (lastUserInputUpper == KEY_RIGHT)
-			gFileMenuBar.incrementMenuItemAndRefresh();
-		else if (lastUserInputUpper == KEY_ENTER)
-		{
-			currentActionVal = gFileMenuBar.getCurrentSelectedAction();
-			gFileMenuBar.setCurrentActionCode(currentActionVal);
-			actionRetObj = doAction(currentActionVal, gFileList, gFileListMenu);
-		}
-		else if (lastUserInputUpper == KEY_DEL || lastUserInputUpper == KEY_BACKSPACE)
-		{
-			if (user.is_sysop)
-			{
-				gFileMenuBar.setCurrentActionCode(FILE_DELETE, true);
-				actionRetObj = doAction(FILE_DELETE, gFileList, gFileListMenu);
-				currentActionVal = FILE_DELETE;
-			}
-		}
-		else
-		{
-			currentActionVal = gFileMenuBar.getActionFromChar(lastUserInputUpper, false);
-			gFileMenuBar.setCurrentActionCode(currentActionVal, true);
-			actionRetObj = doAction(currentActionVal, gFileList, gFileListMenu);
-		}
-		// Handle action results.  Unlike the ANSI path which can do partial screen
-		// redraws (character-cell granularity), the RIP path redraws the entire
-		// graphics viewport when any significant redraw is needed.  This is because
-		// RIP dialogs (file info, help, etc.) overlay the entire screen with pixel
-		// graphics and there's no efficient way to restore just the covered portion.
-		// The menu itself is redrawn on the next GetVal() iteration automatically.
-		if (actionRetObj != null)
-		{
-			if (actionRetObj.exitNow)
-				continueDoingFileList = false;
-			else
-			{
-				if (actionRetObj.reDrawListerHeader || actionRetObj.reDrawMainScreenContent
-				    || actionRetObj.reDrawHeaderTextOnly)
-				{
-					// Clear the entire viewport and redraw header + command bar.
-					// The file list menu will be redrawn by GetVal() at the top
-					// of the next loop iteration (it always redraws on entry).
-					sendRIP(RIPFillStyleNumeric(1, RIP_COLOR_BLACK)
-					        + RIPBarNumeric(0, 0, 639, 349));
-					if ((gListBehavior & FL_NO_HDR) != FL_NO_HDR)
-						displayFileLibAndDirHeader(false, null, false);
-					writeRIPCommandBar();
-				}
-				if (actionRetObj.reDrawCmdBar)
-					writeRIPCommandBar();
-			}
-		}
-	}
-	// Exit cleanup for RIP: reset Synchronet's internal terminal tracking state
-	// to prevent stale values from affecting the calling shell.  console.write()
-	// used by sendRIP updates these counters but doesn't reset them on script exit.
-	console.line_counter = 0;
-	console.last_line_length = 0;
-	console.current_column = 0;
-}
+	runFileLister_RIP(); // See ddfilelister_rip.js
 else if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 {
 	gFileMenuBar.writePromptLine();
@@ -1154,7 +390,7 @@ else if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 							}
 							else
 							{
-								var firstLine = startY + gFileListMenu.pos.y;
+								var firstLine = gFileListMenu.pos.y;
 								var lastLine = console.screen_rows - 1;
 								var width = console.screen_columns - gFileListMenu.size.width - 1;
 								displayFileExtDescOnMainScreen(gFileListMenu.selectedItemIdx, firstLine, lastLine, width);
@@ -1173,7 +409,7 @@ else if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 					if (actionRetObj.fileListPartialRedrawInfo != null)
 					{
 						redrawTopY = actionRetObj.fileListPartialRedrawInfo.absStartY;
-						redrawBottomY = actionRetObj.fileListPartialRedrawInfo.height + height - 1;
+						redrawBottomY = redrawTopY + actionRetObj.fileListPartialRedrawInfo.height - 1;
 					}
 					for (var idx in gFileListMenu.selectedItemIndexes)
 					{
@@ -1191,8 +427,6 @@ else if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 								var isSelected = (idxNum == gFileListMenu.selectedItemIdx);
 								gFileListMenu.WriteItemAtItsLocation(idxNum, isSelected, false);
 							}
-							else
-								console.print("\x01n\r\nNot drawing idx " + idxNum + "\r\n\x01p");
 						}
 					}
 				}
@@ -1228,10 +462,10 @@ else
 	// bottom key help line
 	var numTopHeaderLines = 4;
 	if (gCustomFileListHdrLines.length > 0)
-		numTopHeaderLines = gCustomFileListHdrLines + 1; // + 1 for the file list header line "Filename, Size, Description"
+		numTopHeaderLines = gCustomFileListHdrLines.length + 1; // + 1 for the file list header line "Filename, Size, Description"
 	var numLinesPerPage = console.screen_rows - numTopHeaderLines;
 	var topItemIdx = 0;
-	var topItemIndexForLastPage = allFileInfoLines.length - numLinesPerPage;
+	var topItemIndexForLastPage = Math.max(0, allFileInfoLines.length - numLinesPerPage);
 
 	// Allowed keys for user input
 	var validOptionKeys = "IVBDEMNPFLXQ?" + KEY_PAGEDN + KEY_PAGEUP + KEY_HOME + KEY_END;
@@ -1248,6 +482,8 @@ else
 	var refreshWholePromptLine = true;
 	while (continueOn)
 	{
+		var currentActionVal = null;
+		var actionRetObj = null;
 		if (drawDirHeaderLines && (gListBehavior & FL_NO_HDR) != FL_NO_HDR)
 		{
 			if (console.term_supports(USER_ANSI))
@@ -1472,14 +708,23 @@ else
 			currentActionVal = gFileMenuBar.getActionFromChar(userInput, false);
 			gFileMenuBar.setCurrentActionCode(currentActionVal, true);
 			actionRetObj = doAction(currentActionVal, gFileList, gFileListMenu);
-			// If the user toggled extended descriptions, then re-generate the array of
+		}
+
+		if (actionRetObj != null)
+		{
+			// Such as when there are no more files
+			if (actionRetObj.exitNow)
+				continueOn = false;
+			// If the information in the list could be different now, then re-generate the array of
 			// filenames & descriptions
-			if (currentActionVal == TOGGLE_EXTD_DESCS)
+			else if (currentActionVal == TOGGLE_EXTD_DESCS || currentActionVal == FILE_EDIT || currentActionVal == FILE_MOVE || currentActionVal == FILE_DELETE)
 			{
+				formatInfo = getTraditionalFileInfoFormatInfo();
 				allFileInfoLines = [];
 				for (var i = 0; i < gFileList.length; ++i)
 					allFileInfoLines = allFileInfoLines.concat(getFileInfoLineArrayForTraditionalUI(gFileList, i, formatInfo));
-				topItemIndexForLastPage = allFileInfoLines.length - numLinesPerPage;
+				topItemIndexForLastPage = Math.max(0, allFileInfoLines.length - numLinesPerPage);
+				topItemIdx = Math.min(topItemIdx, topItemIndexForLastPage);
 			}
 		}
 	}
@@ -1547,7 +792,7 @@ function doAction(pActionCode, pFileList, pFileListMenu)
 	{
 		case FILE_VIEW_INFO:
 			if (gUsingRIP)
-				retObj = showFileInfo_RIP(pFileList, fileIdx);
+				retObj = showFileInfo_RIP(fileMetadata);
 			else
 				retObj = useANSIInterface ? showFileInfo_ANSI(fileMetadata) : showFileInfo_noANSI(fileMetadata);
 			break;
@@ -1569,8 +814,6 @@ function doAction(pActionCode, pFileList, pFileListMenu)
 		case FILE_DOWNLOAD_SINGLE:
 			if (userCanDownloadFromFileArea_ShowErrorIfNot(fileMetadata.dirCode) && pFileListMenu.selectedItemIdx >= 0 && pFileListMenu.selectedItemIdx < pFileListMenu.NumItems())
 			{
-				if (gUsingRIP)
-					console.clear("N");
 				retObj = letUserDownloadSelectedFile(fileMetadata);
 			}
 			else
@@ -1583,16 +826,7 @@ function doAction(pActionCode, pFileList, pFileListMenu)
 			}
 			break;
 		case HELP:
-			if (gUsingRIP)
-			{
-				displayHelpScreen_RIP();
-				retObj = getDefaultActionRetObj();
-				retObj.reDrawListerHeader = true;
-				retObj.reDrawMainScreenContent = true;
-				retObj.reDrawCmdBar = true;
-			}
-			else
-				retObj = displayHelpScreen();
+			retObj = (gUsingRIP ? displayHelpScreen_RIP() : displayHelpScreen());
 			break;
 		case QUIT:
 			retObj = getDefaultActionRetObj();
@@ -1614,7 +848,8 @@ function doAction(pActionCode, pFileList, pFileListMenu)
 			break;
 	}
 
-	return retObj;
+	// For an action that the user isn't allowed to do
+	return (retObj != null ? retObj : getDefaultActionRetObj());
 }
 
 // Returns a string representing an action code, for relevant actions (not necessarily all actions)
@@ -1701,6 +936,7 @@ function applyColorsToWords(pStr, pFirstCharColor, pNextCharsColor)
 //               refreshedSelectedFilesAlready: Whether or not selected file checkmark items
 //                                              have already been refreshed (boolean)
 //               exitNow: Exit the file lister now (boolean)
+//               filesProcessed: Whether or not something was done with all of the selected files (boolean)
 //               If no part of the file list menu needs to be re-drawn, this will be null.
 function getDefaultActionRetObj()
 {
@@ -1712,7 +948,8 @@ function getDefaultActionRetObj()
 		reDrawCmdBar: false,
 		fileListPartialRedrawInfo: null,
 		refreshedSelectedFilesAlready: false,
-		exitNow: false
+		exitNow: false,
+		filesProcessed: false
 	};
 }
 
@@ -2142,7 +1379,7 @@ function viewFile(pFileMetadata)
 	}
 	else
 	{
-		if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
+		if (gUsingRIP || (gSettings.useLightbarInterface && console.term_supports(USER_ANSI)))
 			displayMsg("Failed to open the filebase!", true, true);
 		else
 			console.print("\x01n" + gSettings.colors.errorMessage + "Failed to open the filebase!\x01n\r\n\x01p");
@@ -2150,6 +1387,8 @@ function viewFile(pFileMetadata)
 	}
 
 	// View the file
+	if (gUsingRIP)
+		leaveRIPScreen();
 	console.gotoxy(1, console.screen_rows);
 	console.attributes = "N";
 	console.crlf();
@@ -2203,96 +1442,27 @@ function addSelectedFilesToBatchDLQueue(pFileMetadata, pFileList)
 	retObj.refreshedSelectedFilesAlready = true;
 	if (addFilesConfirmed)
 	{
-		var batchDLQueueStats = getUserDLQueueStats();
-		var filenamesFailed = []; // To store filenames that failed to get added to the queue
-		var batchDLFilename = system.data_dir + "user/" + format("%04d", user.number) + ".dnload";
-		var batchDLFile = new File(batchDLFilename);
-		if (batchDLFile.open(batchDLFile.exists ? "r+" : "w+"))
-		{
-			if (gUsingRIP || (gSettings.useLightbarInterface && console.term_supports(USER_ANSI)))
-				displayMsg("Adding file(s) to batch DL queue..", false, false);
-			else
-				console.print("\x01n\x01cAdding file(s) to batch DL queue..\x01n\r\n");
-			for (var i = 0; i < metadataObjects.length; ++i)
-			{
-				// If the file isn't in the user's batch DL queue already, then add it.
-				var fileAlreadyInQueue = false;
-				for (var fIdx = 0; fIdx < batchDLQueueStats.filenames.length && !fileAlreadyInQueue; ++fIdx)
-					fileAlreadyInQueue = (batchDLQueueStats.filenames[fIdx].filename == metadataObjects[i].name);
-				if (!fileAlreadyInQueue)
-				{
-					var addToQueueSuccessful = true;
-					batchDLFile.writeln("");
-
-					// Add the required "dir" and "desc" properties to the user's batch download
-					// queue file.  The section is the filename.  Also, this script should add a
-					// dirCode property to each metadata object in the list.
-					addToQueueSuccessful = batchDLFile.iniSetValue(metadataObjects[i].name, "dir", metadataObjects[i].dirCode);
-					if (addToQueueSuccessful)
-					{
-						addToQueueSuccessful = batchDLFile.iniSetValue(metadataObjects[i].name, "desc", metadataObjects[i].desc);
-						// Update the batch DL queue stats object
-						++(batchDLQueueStats.numFilesInQueue);
-						batchDLQueueStats.filenames.push({ filename: metadataObjects[i].name, desc: metadataObjects[i].desc });
-						batchDLQueueStats.totalSize += metadataObjects[i].size;
-						if (metadataObjects[i].hasOwnProperty("cost"))
-							batchDLQueueStats.totalCost += metadataObjects[i].cost;
-					}
-
-					if (!addToQueueSuccessful)
-						filenamesFailed.push(metadataObjects[i].name);
-				}
-			}
-
-			batchDLFile.close();
-		}
+		retObj.filesProcessed = true;
+		if (gUsingRIP || (gSettings.useLightbarInterface && console.term_supports(USER_ANSI)))
+			displayMsg("Adding file(s) to batch DL queue..", false, false);
+		else
+			console.print("\x01n\x01cAdding file(s) to batch DL queue..\x01n\r\n");
+		var addRetObj = addFilesToUserDLQueue(metadataObjects);
+		var batchDLQueueStats = addRetObj.queueStats;
+		var filenamesFailed = addRetObj.filenamesFailed; // Filenames that failed to get added to the queue
 
 		// Show batch DL results: success/failure messages, queue stats, download prompt.
-		// The RIP path uses RIP dialogs; the ANSI path uses Frame-based windows.
 		if (gUsingRIP)
 		{
-			// RIP: Show results using RIP text dialogs instead of Frame-based windows
-			if (filenamesFailed.length == 0)
+			if (filenamesFailed.length > 0)
+				showFailedFiles_RIP("Failed to add these files to your batch DL queue:", filenamesFailed);
+			// Prompt if the user wants to download their batch queue
+			if (filenamesFailed.length < filenames.length && bbs.batch_dnload_total > 0 && confirmBatchDownload_RIP(batchDLQueueStats))
 			{
-				displayMsg("Your batch DL queue was successfully updated", false, true);
-				// Prompt if the user wants to download their batch queue
-				if (bbs.batch_dnload_total > 0)
-				{
-					// Show queue stats in a RIP dialog, then ask to download
-					var totalQueueSize = batchDLQueueStats.totalSize + pFileMetadata.size;
-					var totalQueueCost = batchDLQueueStats.totalCost;
-					if (pFileMetadata.hasOwnProperty("cost"))
-						totalQueueCost += pFileMetadata.cost;
-					var queueLines = [];
-					queueLines.push("Files: " + batchDLQueueStats.numFilesInQueue
-					              + "  Credits: " + totalQueueCost
-					              + "  Bytes: " + numWithCommas(totalQueueSize));
-					queueLines.push("");
-					for (var i = 0; i < batchDLQueueStats.filenames.length; ++i)
-					{
-						queueLines.push(batchDLQueueStats.filenames[i].filename);
-						if (typeof(batchDLQueueStats.filenames[i].desc) === "string")
-							queueLines.push("  " + batchDLQueueStats.filenames[i].desc);
-					}
-					showRIPTextDialog(60, 30, 520, 250, "Batch Download Queue", queueLines, "yYnN");
-					// Ask if they want to download now
-					if (showRIPYesNoDialog("Download your batch queue?", true))
-					{
-						retObj.reDrawListerHeader = true;
-						retObj.reDrawCmdBar = true;
-						bbs.batch_download();
-						if (bbs.online > 0)
-							console.pause();
-					}
-				}
-			}
-			else
-			{
-				// Show filenames that failed to be added
-				var failLines = [];
-				for (var i = 0; i < filenamesFailed.length; ++i)
-					failLines.push(filenamesFailed[i]);
-				showRIPTextDialog(60, 40, 520, 200, "Failed to add to batch DL", failLines);
+				leaveRIPScreen();
+				bbs.batch_download();
+				if (bbs.online > 0)
+					console.pause();
 			}
 			retObj.reDrawMainScreenContent = true;
 			retObj.reDrawListerHeader = true;
@@ -2312,7 +1482,7 @@ function addSelectedFilesToBatchDLQueue(pFileMetadata, pFileList)
 			// get added.
 			if (filenamesFailed.length == 0)
 			{
-				displayMsg("Your batch DL queue was sucessfully updated", false, true);
+				displayMsg("Your batch DL queue was successfully updated", false, true);
 				// Prompt if the user wants to download their batch queue
 				if (bbs.batch_dnload_total > 0)
 				{
@@ -2339,10 +1509,8 @@ function addSelectedFilesToBatchDLQueue(pFileMetadata, pFileList)
 					// Build a frame with batch DL queue stats and prompt the user if they want to
 					// download their batch DL queue
 					var frameTitle = "Download your batch queue (Y/N)?";
-					var totalQueueSize = batchDLQueueStats.totalSize + pFileMetadata.size;
+					var totalQueueSize = batchDLQueueStats.totalSize;
 					var totalQueueCost = batchDLQueueStats.totalCost;
-					if (pFileMetadata.hasOwnProperty("cost"))
-						totalQueueCost += pFileMetadata.cost;
 					var queueStats = "\x01n\x01cFiles: \x01h" + batchDLQueueStats.numFilesInQueue + "  \x01n\x01cCredits: \x01h"
 								   + totalQueueCost + "\x01n\x01c  Bytes: \x01h" + numWithCommas(totalQueueSize) + "\x01n\x01w\r\n";
 					for (var i = 0; i < batchDLQueueStats.filenames.length; ++i)
@@ -2414,7 +1582,7 @@ function addSelectedFilesToBatchDLQueue(pFileMetadata, pFileList)
 			if (filenamesFailed.length == 0)
 			{
 				console.attributes = "N";
-				console.print("Your batch DL queue was sucessfully updated");
+				console.print("Your batch DL queue was successfully updated");
 				console.crlf();
 				// Prompt if the user wants to download their batch queue
 				if (bbs.batch_dnload_total > 0)
@@ -2423,10 +1591,8 @@ function addSelectedFilesToBatchDLQueue(pFileMetadata, pFileList)
 					// \x01cFiles: \x01h1 \x01n\x01c(\x01h100 \x01n\x01cMax)  Credits: 0  Bytes: \x01h2,228,254 \x01n\x01c Time: 00:09:40
 					// Note: The maximum number of allowed files in the batch download queue doesn't seem to
 					// be available to JavaScript.
-					var totalQueueSize = batchDLQueueStats.totalSize + pFileMetadata.size;
+					var totalQueueSize = batchDLQueueStats.totalSize;
 					var totalQueueCost = batchDLQueueStats.totalCost;
-					if (pFileMetadata.hasOwnProperty("cost"))
-						totalQueueCost += pFileMetadata.cost;
 					console.print("\x01cFiles: \x01h" + batchDLQueueStats.numFilesInQueue + "  \x01n\x01cCredits: \x01h"
 					               + totalQueueCost + "\x01n\x01c  Bytes: \x01h" + numWithCommas(totalQueueSize) + "\x01n");
 					console.crlf();
@@ -2439,8 +1605,7 @@ function addSelectedFilesToBatchDLQueue(pFileMetadata, pFileList)
 							console.crlf();
 					}
 					// Prompt the user whether they want to download their file queue
-					var dlConfirmed = gUsingRIP ? showRIPYesNoDialog("Download your batch queue?", true)
-					                            : console.yesno("Download your batch queue (Y/N)");
+					var dlConfirmed = console.yesno("Download your batch queue (Y/N)");
 					if (dlConfirmed)
 					{
 						retObj.reDrawListerHeader = true;
@@ -2470,6 +1635,63 @@ function addSelectedFilesToBatchDLQueue(pFileMetadata, pFileList)
 
 	return retObj;
 }
+// Adds files to the user's batch download queue.  Files that are in the queue already are left there.
+//
+// Parameters:
+//  pMetadataObjects: An array of file metadata objects.  They must have the dirCode property,
+//                    which this script adds to them.
+//
+// Return value: An object containing the following properties:
+//               filenamesFailed: An array with the names of the files that couldn't be added
+//               queueStats: Information about the queue (see getUserDLQueueStats())
+function addFilesToUserDLQueue(pMetadataObjects)
+{
+	var retObj = {
+		filenamesFailed: [],
+		queueStats: getUserDLQueueStats()
+	};
+
+	var batchDLFile = new File(system.data_dir + "user/" + format("%04d", user.number) + ".dnload");
+	var fileIsOpen = batchDLFile.open(batchDLFile.exists ? "r+" : "w+");
+	for (var i = 0; i < pMetadataObjects.length; ++i)
+	{
+		var fileMetadata = pMetadataObjects[i];
+		// If the file isn't in the user's batch DL queue already, then add it.
+		var fileAlreadyInQueue = false;
+		for (var fIdx = 0; fIdx < retObj.queueStats.filenames.length && !fileAlreadyInQueue; ++fIdx)
+			fileAlreadyInQueue = (retObj.queueStats.filenames[fIdx].filename == fileMetadata.name);
+		if (fileAlreadyInQueue)
+			continue;
+
+		// The selected files could be from different directories
+		var addToQueueSuccessful = (fileIsOpen && file_area.dir[fileMetadata.dirCode].can_download);
+		if (addToQueueSuccessful)
+		{
+			// Add the required "dir" and "desc" properties to the user's batch download
+			// queue file.  The section is the filename.
+			var shortFileDesc = (typeof(fileMetadata.desc) === "string" ? fileMetadata.desc : "");
+			batchDLFile.writeln("");
+			addToQueueSuccessful = batchDLFile.iniSetValue(fileMetadata.name, "dir", fileMetadata.dirCode);
+			if (addToQueueSuccessful)
+			{
+				addToQueueSuccessful = batchDLFile.iniSetValue(fileMetadata.name, "desc", shortFileDesc);
+				// Update the batch DL queue stats object
+				++(retObj.queueStats.numFilesInQueue);
+				retObj.queueStats.filenames.push({ filename: fileMetadata.name, desc: shortFileDesc });
+				retObj.queueStats.totalSize += fileMetadata.size;
+				if (fileMetadata.hasOwnProperty("cost"))
+					retObj.queueStats.totalCost += fileMetadata.cost;
+			}
+		}
+		if (!addToQueueSuccessful)
+			retObj.filenamesFailed.push(fileMetadata.name);
+	}
+	if (fileIsOpen)
+		batchDLFile.close();
+
+	return retObj;
+}
+
 // Gets stats about the user's batch download queue.
 //
 // Return value: An object containing the following properties:
@@ -2494,8 +1716,6 @@ function getUserDLQueueStats()
 		// See if a section exists for the filename
 		//File.iniGetAllObjects([name_property] [,prefix=none] [,lowercase=false] [,blanks=false])
 		var allIniObjs = batchDLFile.iniGetAllObjects();
-		console.attributes = "N";
-		console.crlf();
 		for (var i = 0; i < allIniObjs.length; ++i)
 		{
 			if (typeof(allIniObjs[i]) === "object")
@@ -2509,13 +1729,13 @@ function getUserDLQueueStats()
 					desc: typeof(allIniObjs[i].desc) === "string" ? allIniObjs[i].desc : ""
 				});
 				// dir is the internal directory code
-				if (allIniObjs[i].dir.length > 0)
+				if (allIniObjs[i].hasOwnProperty("dir") && String(allIniObjs[i].dir).length > 0)
 				{
-					var filebase = new FileBase(allIniObjs[i].dir);
+					var filebase = new FileBase(String(allIniObjs[i].dir));
 					if (filebase.open())
 					{
 						var fileInfo = filebase.get(allIniObjs[i].name);
-						if (typeof(fileInfo) === "object")
+						if (fileInfo != null && typeof(fileInfo) === "object")
 						{
 							retObj.totalSize += fileInfo.size;
 							if (fileInfo.hasOwnProperty("cost"))
@@ -2543,6 +1763,8 @@ function getUserDLQueueStats()
 function letUserDownloadSelectedFile(pFileMetadata)
 {
 	var retObj = getDefaultActionRetObj();
+	if (gUsingRIP)
+		leaveRIPScreen();
 	console.attributes = "N";
 	console.crlf();
 	console.crlf();
@@ -2553,6 +1775,9 @@ function letUserDownloadSelectedFile(pFileMetadata)
 		console.crlf();
 		var selectedFilanmeFullPath = file_area.dir[pFileMetadata.dirCode].path + pFileMetadata.name;
 		bbs.send_file(selectedFilanmeFullPath);
+		// Let the user see the result before the RIP screen is displayed again
+		if (gUsingRIP && bbs.online > 0)
+			console.pause();
 	}
 
 	retObj.reDrawListerHeader = true;
@@ -2665,7 +1890,7 @@ function editFileInfo(pFileList, pFileListMenu)
 	// them edit it
 	if (!(user.is_sysop || userNameOrAliasMatchCaseIns(fileMetadata.from)))
 	{
-		if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
+		if (gUsingRIP || (gSettings.useLightbarInterface && console.term_supports(USER_ANSI)))
 		{
 			var errorMsg = "You don't have permission to edit this file";
 			displayMsg(errorMsg, true, true);
@@ -2683,6 +1908,27 @@ function editFileInfo(pFileList, pFileListMenu)
 		return retObj;
 	}
 
+	// Get all of the information about the file, since the one in the list might not have
+	// the extended description, or it might have been changed for displaying it
+	var currentMetadata = getFileInfoFromFilebase(fileMetadata.dirCode, fileMetadata.name, FileBase.DETAIL.EXTENDED);
+	if (currentMetadata == null)
+	{
+		displayMsg("Unable to get the information for the file!", true, true);
+		return retObj;
+	}
+
+	if (gUsingRIP)
+	{
+		var changes = editFileInfo_RIP(currentMetadata);
+		if (changes != null && Object.keys(changes).length > 0)
+		{
+			var errorMsg = saveFileInfo(pFileList, pFileListMenu.selectedItemIdx, changes);
+			if (errorMsg.length > 0)
+				displayMsg("Failed to save the changes: " + errorMsg, true, true);
+		}
+		return retObj;
+	}
+
 	// Set return values. After this function, the screen will need to be re-drawn.
 	retObj.reDrawMainScreenContent = true;
 	retObj.reDrawListerHeader = true;
@@ -2696,76 +1942,37 @@ function editFileInfo(pFileList, pFileListMenu)
 		console.crlf();
 	console.crlf();
 	var msg = format("\x01cEditing file\x01g\x01h: \x01c%s\x01n \x01c(in \x01h%s\x01n\x01c)\x01n", fileMetadata.name, getLibAndDirDesc(fileMetadata.dirCode));
-	console.print(lfexpand(word_wrap(msg), console.screen_columns-1));
-	var newMetadata = {};
-	for (var prop in fileMetadata)
-		newMetadata[prop] = fileMetadata[prop];
+	console.print(lfexpand(word_wrap(msg, console.screen_columns-1)));
+	var changes = {}; // The properties that the user changes
 	// Description
 	var promptText = bbs.text(bbs.text.EditDescription);
 	var editWidth = console.screen_columns - console.strlen(promptText) - 1;
 	console.mnemonics(promptText);
-	var shortFileDesc = (typeof(fileMetadata.desc) === "string" ? fileMetadata.desc : "");
+	var shortFileDesc = (typeof(currentMetadata.desc) === "string" ? currentMetadata.desc : "");
 	// Sanitize the description to avoid display issues
 	shortFileDesc = stripBadCharsFromStr(shortFileDesc, true);
-	newMetadata.desc = console.getstr(shortFileDesc, editWidth, K_EDIT|K_LINE|K_NOSPIN); // K_NOCRLF
+	var newDesc = console.getstr(shortFileDesc, editWidth, K_EDIT|K_LINE|K_NOSPIN); // K_NOCRLF
 	if (console.aborted)
 		return retObj;
+	// The edit field could be narrower than the description
+	if (newDesc != shortFileDesc.substring(0, editWidth))
+		changes.desc = newDesc;
 	// Tags
 	promptText = bbs.text(bbs.text.TagFilePrompt);
 	editWidth = console.screen_columns - console.strlen(promptText) - 1;
 	console.mnemonics(promptText);
-	var tags = console.getstr(newMetadata.hasOwnProperty("tags") ? newMetadata.tags : "", editWidth, K_EDIT|K_LINE|K_NOSPIN); // K_NOCRLF
+	var currentTags = (typeof(currentMetadata.tags) === "string" ? currentMetadata.tags : "");
+	var tags = console.getstr(currentTags, editWidth, K_EDIT|K_LINE|K_NOSPIN); // K_NOCRLF
 	if (console.aborted)
 		return retObj;
-	if (tags.length > 0)
-		newMetadata.tags = tags;
+	if (tags != currentTags.substring(0, editWidth))
+		changes.tags = tags;
 	// Extended description
 	if (!console.noyes(bbs.text(bbs.text.EditExtDescriptionQ)))
 	{
-		// Get the extended metadata object and check to see if it has an existing extended definition
-		var extdMetadata = getFileInfoFromFilebase(fileMetadata.dirCode, fileMetadata.name, FileBase.DETAIL.EXTENDED);
-		if (extdMetadata != null)
-		{
-			// Let the user edit the extended description (if it has one) with their configured editor
-			var descFilename = system.temp_dir + "extdDescTemp.txt";
-			var outFile = new File(descFilename);
-			if (outFile.open("w"))
-			{
-				if (typeof(extdMetadata.extdesc) === "string")
-				{
-					// An extended file description is usually up to about 45 characters long
-					// Sanitize the description to avoid display issues
-					var descWrapped = word_wrap(stripBadCharsFromStr(extdMetadata.extdesc, true), 45, null, false).split("\r\n");
-					for (var lineIdx = 0; lineIdx < descWrapped.length; ++lineIdx)
-						outFile.writeln(descWrapped[lineIdx]);
-				}
-				else
-				{
-					if (extdMetadata.hasOwnProperty("desc") && typeof(extdMetadata.desc) === "string" && extdMetadata.desc.length > 0)
-					{
-						if (console.yesno("No extended description. Start with short description"))
-							outFile.writeln(stripBadCharsFromStr(extdMetadata.desc, true));
-						else
-							outFile.writeln("");
-					}
-					else
-						outFile.writeln("");
-				}
-				outFile.close();
-				if (console.editfile(descFilename, "", "", fileMetadata.name, "", false))
-				{
-					if (outFile.open("r"))
-					{
-						newMetadata.extdesc = outFile.readAll(console.screen_columns).join("\r\n");
-						outFile.close();
-					}
-				}
-				if (!file_remove(descFilename))
-					log(LOG_ERR, "Failed to delete temporary file " + descFilename);
-			}
-		}
-		else
-			console.print("\x01n\x01h\x01y* Unable to retrieve extended metadata for the file\x01n\r\n");
+		var newExtdDesc = editExtendedDesc(currentMetadata);
+		if (newExtdDesc != null)
+			changes.extdesc = newExtdDesc;
 	}
 	// Filename
 	if (!console.noyes("Change the filename"))
@@ -2773,9 +1980,11 @@ function editFileInfo(pFileList, pFileListMenu)
 		var promptText = "\x01n\x01cFilename\x01h: \x01n";
 		editWidth = console.screen_columns - console.strlen(promptText) - 1;
 		console.print(promptText);
-		newMetadata.name = console.getstr(fileMetadata.name, editWidth, K_EDIT|K_LINE|K_NOSPIN); // K_NOCRLF
+		var newFilename = truncsp(console.getstr(fileMetadata.name, editWidth, K_EDIT|K_LINE|K_NOSPIN)); // K_NOCRLF
 		if (console.aborted)
 			return retObj;
+		if (newFilename.length > 0 && newFilename != fileMetadata.name.substring(0, editWidth))
+			changes.name = newFilename;
 	}
 	// Only let the sysop edit the uploader, credit value, upload time, etc.
 	if (user.is_sysop)
@@ -2784,34 +1993,46 @@ function editFileInfo(pFileList, pFileListMenu)
 		promptText = bbs.text(bbs.text.EditUploader);
 		editWidth = console.screen_columns - console.strlen(promptText) - 1;
 		console.mnemonics(promptText);
-		newMetadata.from = console.getstr(fileMetadata.from, editWidth, K_EDIT|K_LINE|K_NOSPIN);
+		var currentUploader = (typeof(currentMetadata.from) === "string" ? currentMetadata.from : "");
+		var newUploader = console.getstr(currentUploader, editWidth, K_EDIT|K_LINE|K_NOSPIN);
 		if (console.aborted)
 			return retObj;
+		if (newUploader != currentUploader.substring(0, editWidth))
+			changes.from = newUploader;
 		// Credit value
 		promptText = bbs.text(bbs.text.EditCreditValue);
 		editWidth = console.screen_columns - console.strlen(promptText) - 1;
 		console.mnemonics(promptText);
-		var costStr = (fileMetadata.hasOwnProperty("cost") ? fileMetadata.cost.toString() : "0");
-		newMetadata.cost = parseInt(console.getstr(costStr, editWidth, K_EDIT|K_LINE|K_NUMBER|K_NOSPIN));
+		var costStr = (currentMetadata.hasOwnProperty("cost") ? currentMetadata.cost.toString() : "0");
+		var newCost = parseInt(console.getstr(costStr, editWidth, K_EDIT|K_LINE|K_NUMBER|K_NOSPIN), 10);
 		if (console.aborted)
 			return retObj;
+		if (!isNaN(newCost) && newCost.toString() != costStr)
+			changes.cost = newCost;
 		// # times downloaded
 		promptText = bbs.text(bbs.text.EditTimesDownloaded);
 		editWidth = console.screen_columns - console.strlen(promptText) - 1;
 		console.mnemonics(promptText);
-		var timesDownloadedStr = (fileMetadata.hasOwnProperty("times_downloaded") ? fileMetadata.times_downloaded.toString() : "0");
-		newMetadata.times_downloaded = parseInt(console.getstr(timesDownloadedStr, editWidth, K_EDIT|K_LINE|K_NUMBER|K_NOSPIN));
+		var timesDownloadedStr = (currentMetadata.hasOwnProperty("times_downloaded") ? currentMetadata.times_downloaded.toString() : "0");
+		var newTimesDownloaded = parseInt(console.getstr(timesDownloadedStr, editWidth, K_EDIT|K_LINE|K_NUMBER|K_NOSPIN), 10);
 		if (console.aborted)
 			return retObj;
-		// Current new-scan date/time
+		if (!isNaN(newTimesDownloaded) && newTimesDownloaded.toString() != timesDownloadedStr)
+			changes.times_downloaded = newTimesDownloaded;
+		// Current new-scan date/time (when the file was uploaded)
+		var currentTime = (currentMetadata.added ? currentMetadata.added : time());
+		var using24HourTime = Boolean(system.settings & SYS_MILITARY);
 		console.mnemonics(bbs.text(bbs.text.NScanDate));
 		//console.print(bbs.text(bbs.text.NScanDate));
-		console.mnemonics(system.timestr(fileMetadata.time));
-		var yearStr = strftime("%Y", fileMetadata.time);
-		var monthNumStr = strftime("%m", fileMetadata.time);
-		var dayNumStr = strftime("%d", fileMetadata.time);
-		var hourStr = strftime("%H", fileMetadata.time);
-		var minuteStr = strftime("%M", fileMetadata.time);
+		console.mnemonics(system.timestr(currentTime));
+		var yearStr = strftime("%Y", currentTime);
+		var monthNumStr = strftime("%m", currentTime);
+		var dayNumStr = strftime("%d", currentTime);
+		var hourStr = strftime(using24HourTime ? "%H" : "%I", currentTime);
+		var minuteStr = strftime("%M", currentTime);
+		var wasPM = (parseInt(strftime("%H", currentTime), 10) >= 12);
+		var isPM = wasPM;
+		var origDateStr = [yearStr, monthNumStr, dayNumStr, hourStr, minuteStr].join(" ");
 		console.crlf();
 		console.mnemonics(bbs.text(bbs.text.NScanYear));
 		var scanYearConsoleAttrs = console.attributes; // To restore for subsequent prompts since console.getstr() seems to apply normal attribute
@@ -2839,12 +2060,13 @@ function editFileInfo(pFileList, pFileListMenu)
 		minuteStr = console.getstr(minuteStr, 2, K_EDIT|K_LINE|K_NUMBER|K_NOSPIN|K_NOCRLF);
 		if (console.aborted)
 			return retObj;
-		if (!isNaN(hourNum) && hourNum <= 12)
+		if (!using24HourTime && !isNaN(hourNum) && hourNum >= 1 && hourNum <= 12)
 		{
 			console.attributes = scanYearConsoleAttrs; // Restore year prompt console attributes
-			if (console.yesno(bbs.text(bbs.text.NScanPmQ)))
-				hourNum += 12;
-			
+			isPM = (wasPM ? console.yesno(bbs.text(bbs.text.NScanPmQ)) : !console.noyes(bbs.text(bbs.text.NScanPmQ)));
+			if (console.aborted)
+				return retObj;
+			hourNum = (hourNum % 12) + (isPM ? 12 : 0); // 12 AM is 0
 		}
 		// Do some validation before setting the newscan time
 		var yearNum = parseInt(yearStr, 10);
@@ -2852,32 +2074,133 @@ function editFileInfo(pFileList, pFileListMenu)
 		var dayNum = parseInt(dayNumStr, 10);
 		var minuteNum = parseInt(minuteStr, 10);
 		var allAreNums = !isNaN(yearNum) && !isNaN(monthNum) && !isNaN(dayNum) && !isNaN(hourNum) && !isNaN(minuteNum);
-		if (allAreNums && monthNum >= 1 && monthNum <= 12 && dayNum >= 1 && dayNum <= 31 && hourNum <= 23 && minuteNum <= 59)
-			newMetadata.time = new Date(yearNum, monthNum - 1, dayNum, hourNum, minuteNum, 0) / 1000;
+		if ([yearStr, monthNumStr, dayNumStr, hourStr, minuteStr].join(" ") == origDateStr && isPM == wasPM)
+		{
+			// The user didn't change it
+		}
+		else if (allAreNums && monthNum >= 1 && monthNum <= 12 && dayNum >= 1 && dayNum <= 31 && hourNum <= 23 && minuteNum <= 59)
+			changes.added = new Date(yearNum, monthNum - 1, dayNum, hourNum, minuteNum, 0) / 1000;
 		else
 			console.print("\x01nDate/time invalid; not updating.\r\n");
 	}
 
 	// Update the file information in the filebase
-	var filebase = new FileBase(fileMetadata.dirCode);
-	if (filebase.open())
+	if (Object.keys(changes).length > 0)
 	{
-		var succeeded = filebase.update(fileMetadata.name, newMetadata);
-		filebase.close();
-		if (succeeded)
-		{
-			pFileList[pFileListMenu.selectedItemIdx] = newMetadata;
-			log(LOG_INFO, format("Successfully updated information update for %s in %s", fileMetadata.name, getLibAndDirDesc(fileMetadata.dirCode)));
-		}
-		else
-		{
-			log(LOG_ERR, format("Failed to save information update for %s in %s", fileMetadata.name, getLibAndDirDesc(fileMetadata.dirCode)));
-			console.print("\r\nFailed to save the changes!\r\n\x01p");
-		}
+		var errorMsg = saveFileInfo(pFileList, pFileListMenu.selectedItemIdx, changes);
+		if (errorMsg.length > 0)
+			console.print("\r\nFailed to save the changes: " + errorMsg + "\r\n\x01p");
 	}
 
-	
 	return retObj;
+}
+
+// Lets the user edit a file's extended description with their configured editor
+//
+// Parameters:
+//  pFileMetadata: The file's metadata object, with extended information
+//
+// Return value: The new extended description, or null if the user didn't save it
+function editExtendedDesc(pFileMetadata)
+{
+	var descLines = [""];
+	if (typeof(pFileMetadata.extdesc) === "string" && pFileMetadata.extdesc.length > 0)
+	{
+		// An extended file description is usually up to about 45 characters long
+		// Sanitize the description to avoid display issues
+		descLines = word_wrap(stripBadCharsFromStr(pFileMetadata.extdesc, true), 45, null, false).split(/\r?\n/);
+	}
+	else if (typeof(pFileMetadata.desc) === "string" && pFileMetadata.desc.length > 0)
+	{
+		var question = "No extended description. Start with short description";
+		if (gUsingRIP ? ripUIConfirm("Extended Description", question + "?", "descriptions", true) : console.yesno(question))
+			descLines = [stripBadCharsFromStr(pFileMetadata.desc, true)];
+	}
+
+	var newDesc = null;
+	var descFilename = system.temp_dir + "extdDescTemp.txt";
+	var descFile = new File(descFilename);
+	if (descFile.open("w"))
+	{
+		for (var i = 0; i < descLines.length; ++i)
+			descFile.writeln(descLines[i]);
+		descFile.close();
+		if (gUsingRIP)
+			leaveRIPScreen();
+		if (console.editfile(descFilename, "", "", pFileMetadata.name, "", false))
+		{
+			if (descFile.open("r"))
+			{
+				newDesc = descFile.readAll().join("\r\n");
+				descFile.close();
+			}
+		}
+		if (!file_remove(descFilename))
+			log(LOG_ERR, "Failed to delete temporary file " + descFilename);
+	}
+	else
+	{
+		log(LOG_ERR, "Failed to create temporary file " + descFilename);
+		displayMsg("Unable to edit the extended description!", true, true);
+	}
+	return newDesc;
+}
+
+// Saves changes to a file's information in its filebase, and updates the file list
+//
+// Parameters:
+//  pFileList: The list of file metadata objects
+//  pFileIdx: The index of the file in the list
+//  pChanges: An object with only the metadata properties that were changed.  If there is a
+//            'name' property, then the file is renamed.
+//
+// Return value: If it failed, a string that says why, or an empty string if it succeeded
+function saveFileInfo(pFileList, pFileIdx, pChanges)
+{
+	var dirCode = pFileList[pFileIdx].dirCode;
+	var filename = pFileList[pFileIdx].name;
+	var errorMsg = "";
+	var filebase = new FileBase(dirCode);
+	if (filebase.open())
+	{
+		try
+		{
+			// Start with what's in the filebase, since the object in the list might have been
+			// changed for displaying it
+			var newMetadata = filebase.get(filename, FileBase.DETAIL.EXTENDED);
+			if (newMetadata == null)
+				errorMsg = "The file isn't in the filebase anymore";
+			else
+			{
+				for (var prop in pChanges)
+					newMetadata[prop] = pChanges[prop];
+				// Renaming a file would overwrite one that has the new name
+				var newFilenameFull = file_area.dir[dirCode].path + newMetadata.name;
+				if (newMetadata.name.toUpperCase() != filename.toUpperCase() && file_exists(newFilenameFull))
+					errorMsg = "There is already a file named " + newMetadata.name;
+				else if (!filebase.update(filename, newMetadata))
+					errorMsg = "Unable to update the filebase";
+			}
+		}
+		catch (error)
+		{
+			errorMsg = (error.message ? error.message : String(error));
+		}
+		filebase.close();
+	}
+	else
+		errorMsg = "Unable to open the filebase";
+
+	if (errorMsg.length == 0)
+	{
+		var updatedMetadata = getFileInfoFromFilebase(dirCode, newMetadata.name);
+		if (updatedMetadata != null)
+			pFileList[pFileIdx] = updatedMetadata;
+		log(LOG_INFO, format("Successfully updated information for %s in %s", filename, getLibAndDirDesc(dirCode)));
+	}
+	else
+		log(LOG_ERR, format("Failed to save information update for %s in %s: %s", filename, getLibAndDirDesc(dirCode), errorMsg));
+	return errorMsg;
 }
 
 // Allows the user to move the selected file to another filebase.  Only for sysops!
@@ -2897,10 +2220,20 @@ function chooseFilebaseAndMoveFileToOtherFilebase(pFileList, pFileListMenu)
 	// Confirm with the user to move the file(s).  If they don't want to,
 	// then just return now.
 	var filenames = [];
+	// The directory that all of the files are in, which they can't be moved to (or blank if they're
+	// in different directories)
+	var srcDirCode = fileMetadata.dirCode;
 	if (pFileListMenu.numSelectedItemIndexes() > 0)
 	{
 		for (var idx in pFileListMenu.selectedItemIndexes)
+		{
+			var selectedFileDirCode = pFileList[+idx].dirCode;
+			if (filenames.length == 0)
+				srcDirCode = selectedFileDirCode;
+			else if (selectedFileDirCode != srcDirCode)
+				srcDirCode = "";
 			filenames.push(pFileList[+idx].name);
+		}
 	}
 	else
 		filenames.push(fileMetadata.name);
@@ -2911,54 +2244,69 @@ function chooseFilebaseAndMoveFileToOtherFilebase(pFileList, pFileListMenu)
 	if (!moveFilesConfirmed)
 		return retObj;
 
-	// Create a file library menu for the user to choose a file library (and then directory)
-	var fileLibMenu = createFileLibMenu();
-	// For screen refresh purposes, construct the file list redraw info.  Note that the X and Y are relative
-	// to the file list menu, not absolute screen coordinates.
-	var topYForRefresh = fileLibMenu.pos.y - 1; // - 1 because of the label above the menu
-	var fileListPartialRedrawInfo = {
-		startX: fileLibMenu.pos.x - pFileListMenu.pos.x + 1,
-		startY: topYForRefresh - pFileListMenu.pos.y + 1,
-		absStartX: fileLibMenu.pos.x,
-		absStartY: topYForRefresh,
-		width: fileLibMenu.size.width + 1,
-		height: fileLibMenu.size.height + 1 // + 1 because of the label above the menu
-	};
-	var chooseAreaText = "Choose a destination area";
-	if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
-	{
-		console.gotoxy(fileLibMenu.pos.x, fileLibMenu.pos.y-1);
-		printf("\x01n\x01c\x01h|\x01n\x01c%-" + +(fileLibMenu.size.width-1) + "s\x01n", chooseAreaText);
-	}
-	else
-		printf("\x01n\x01c%-" + +(fileLibMenu.size.width-1) + "s\x01n\r\n", chooseAreaText);
-	// Prompt the user which directory to move the file to
 	var chosenDirCode = null;
-	var continueOn = true;
-	while (continueOn)
+	var fileListPartialRedrawInfo = null;
+	if (gUsingRIP)
+		chosenDirCode = chooseFileDir_RIP(fileMetadata.dirCode, srcDirCode);
+	else
 	{
-		var chosenLibIdx = fileLibMenu.GetVal();
-		if (typeof(chosenLibIdx) === "number")
+		// Create a file library menu for the user to choose a file library (and then directory)
+		var fileLibMenu = createFileLibMenu();
+		if (fileLibMenu == null)
 		{
-			// The file dir menu will be created at the same position & with the same size
-			// as the file library menu
-			var fileDirMenu = createFileDirMenu(chosenLibIdx);
-			if (!gSettings.useLightbarInterface)
-				printf("\x01n%sDirectories of %s:\r\n", gSettings.colors.fileAreaDescTrad, file_area.lib_list[chosenLibIdx].description);
-			chosenDirCode = fileDirMenu.GetVal();
-			if (typeof(chosenDirCode) === "string")
-			{
-				if (chosenDirCode != fileMetadata.dirCode)
-					continueOn = false;
-				else
-				{
-					chosenDirCode = "";
-					displayMsg("Can't move to the same directory", true);
-				}
-			}
+			retObj.reDrawMainScreenContent = true;
+			retObj.reDrawListerHeader = true;
+			retObj.reDrawCmdBar = true;
+			return retObj;
+		}
+		// For screen refresh purposes, construct the file list redraw info.  Note that the X and Y are relative
+		// to the file list menu, not absolute screen coordinates.
+		var topYForRefresh = fileLibMenu.pos.y - 1; // - 1 because of the label above the menu
+		fileListPartialRedrawInfo = {
+			startX: fileLibMenu.pos.x - pFileListMenu.pos.x + 1,
+			startY: topYForRefresh - pFileListMenu.pos.y + 1,
+			absStartX: fileLibMenu.pos.x,
+			absStartY: topYForRefresh,
+			width: fileLibMenu.size.width + 1,
+			height: fileLibMenu.size.height + 1 // + 1 because of the label above the menu
+		};
+		var chooseAreaText = "Choose a destination area";
+		if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
+		{
+			console.gotoxy(fileLibMenu.pos.x, fileLibMenu.pos.y-1);
+			printf("\x01n\x01c\x01h|\x01n\x01c%-" + +(fileLibMenu.size.width-1) + "s\x01n", chooseAreaText);
 		}
 		else
-			continueOn = false;
+			printf("\x01n\x01c%-" + +(fileLibMenu.size.width-1) + "s\x01n\r\n", chooseAreaText);
+		// Prompt the user which directory to move the file to
+		var continueOn = true;
+		while (continueOn)
+		{
+			var chosenLibIdx = fileLibMenu.GetVal();
+			if (typeof(chosenLibIdx) === "number")
+			{
+				// The file dir menu will be created at the same position & with the same size
+				// as the file library menu
+				var fileDirMenu = createFileDirMenu(chosenLibIdx);
+				if (fileDirMenu != null && (!gSettings.useLightbarInterface || !console.term_supports(USER_ANSI)))
+					printf("\x01n%sDirectories of %s:\r\n", gSettings.colors.fileAreaDescTrad, file_area.lib_list[chosenLibIdx].description);
+				if (fileDirMenu == null) // There are no directories in the library
+					continue;
+				chosenDirCode = fileDirMenu.GetVal();
+				if (typeof(chosenDirCode) === "string")
+				{
+					if (chosenDirCode != srcDirCode)
+						continueOn = false;
+					else
+					{
+						chosenDirCode = "";
+						displayMsg("Can't move to the same directory", true);
+					}
+				}
+			}
+			else
+				continueOn = false;
+		}
 	}
 
 	// If the user chose a directory, then move the file there.
@@ -2980,10 +2328,15 @@ function chooseFilebaseAndMoveFileToOtherFilebase(pFileList, pFileListMenu)
 		fileIndexes.sort(function(a, b) { return a - b });
 
 		// Go through the list of files and move each of them
+		retObj.filesProcessed = true;
 		var moveAllSucceeded = true;
+		var failReason = "";
 		for (var i = 0; i < fileIndexes.length; ++i)
 		{
 			var fileIdx = fileIndexes[i];
+			// For a search, some of the selected files could be in the chosen directory already
+			if (pFileList[fileIdx].dirCode == chosenDirCode)
+				continue;
 			// For logging
 			var srcLibAndDirDesc = getLibAndDirDesc(pFileList[fileIdx].dirCode);
 
@@ -2992,7 +2345,7 @@ function chooseFilebaseAndMoveFileToOtherFilebase(pFileList, pFileListMenu)
 			var logLevel = LOG_INFO;
 			if (moveRetObj.moveSucceeded)
 			{
-				logMsg = "Digital Distotion File Lister: Successfully moved " + pFileList[fileIdx].name
+				logMsg = "Digital Distortion File Lister: Successfully moved " + pFileList[fileIdx].name
 				       + " from " + srcLibAndDirDesc + " to " + destLibAndDirDesc;
 
 				// If we're listing files in the user's current directory, then remove
@@ -3012,16 +2365,20 @@ function chooseFilebaseAndMoveFileToOtherFilebase(pFileList, pFileListMenu)
 				else
 				{
 					// Note: getFileInfoFromFilebase() will add dirCode to the metadata object
-					var fileDetail = (extendedDescEnabled() ? FileBase.DETAIL.EXTENDED : FileBase.DETAIL.NORM);
-					pFileList[fileIdx] = getFileInfoFromFilebase(chosenDirCode, pFileList[fileIdx].name, fileDetail);
+					var newMetadata = getFileInfoFromFilebase(chosenDirCode, pFileList[fileIdx].name);
+					if (newMetadata != null)
+						pFileList[fileIdx] = newMetadata;
+					else
+						pFileList[fileIdx].dirCode = chosenDirCode;
 				}
 			}
 			else
 			{
 				moveAllSucceeded = false;
+				failReason = moveRetObj.failReason;
 				logLevel = LOG_ERR;
-				logMsg = "Digital Distotion File Lister: Failed to move " + pFileList[fileIdx].name
-				       + " from " + srcLibAndDirDesc + " to " + destLibAndDirDesc;
+				logMsg = "Digital Distortion File Lister: Failed to move " + pFileList[fileIdx].name
+				       + " from " + srcLibAndDirDesc + " to " + destLibAndDirDesc + ": " + failReason;
 			}
 			log(logLevel, logMsg);
 			bbs.log_str(logMsg);
@@ -3031,6 +2388,9 @@ function chooseFilebaseAndMoveFileToOtherFilebase(pFileList, pFileListMenu)
 			pFileListMenu.selectedItemIdx = 0;
 		else if (pFileListMenu.selectedItemIdx >= pFileListMenu.NumItems() - 1)
 			pFileListMenu.selectedItemIdx = pFileListMenu.NumItems() - 1;
+		// If the menu can now show all its items on one page, then show the first one at the top
+		if (pFileListMenu.CanShowAllItemsInWindow())
+			pFileListMenu.topItemIdx = 0;
 		// If doing a search (not listing files in the user's current directory), then
 		// if all files were in the same directory, then we'll need to update the header
 		// lines at the top of the file list.  If there's only one file in the list,
@@ -3040,36 +2400,23 @@ function chooseFilebaseAndMoveFileToOtherFilebase(pFileList, pFileListMenu)
 		// are now, and if so, we'll need to re-draw the header lines.
 		if (gScriptMode != MODE_LIST_DIR && typeof(pFileList.allSameDir) == "boolean")
 		{
-			if (pFileList.allSameDir)
-			{
-				if (pFileList.length > 1)
-					pFileList.allSameDir = false;
-				retObj.reDrawHeaderTextOnly = true;
-			}
-			else
-			{
-				pFileList.allSameDir = true; // Until we find it's not true
-				for (var fileListIdx = 1; fileListIdx < pFileList.length && pFileList.allSameDir; ++fileListIdx)
-					pFileList.allSameDir = (pFileList[fileListIdx].dirCode == pFileList[0].dirCode);
-				retObj.reDrawHeaderTextOnly =  pFileList.allSameDir;
-			}
+			var wasAllSameDir = pFileList.allSameDir;
+			pFileList.allSameDir = true; // Until we find it's not true
+			for (var fileListIdx = 1; fileListIdx < pFileList.length && pFileList.allSameDir; ++fileListIdx)
+				pFileList.allSameDir = (pFileList[fileListIdx].dirCode == pFileList[0].dirCode);
+			retObj.reDrawHeaderTextOnly = (wasAllSameDir || pFileList.allSameDir);
 		}
 		// Display a success/fail message
 		//displayMsgs(pMsgArray, pIsError, pWaitAndErase)
 		if (moveAllSucceeded)
 			displayMsg("Successfully moved the file(s) to " + destLibAndDirDesc, false, true);
 		else
-			displayMsg("Failed to move the file(s)!", true, true);
+			displayMsg("Failed to move the file(s): " + failReason, true, true);
 		// After moving the files, if there are no more files (in the directory or otherwise),
 		// say so and exit now.
-		if (gScriptMode == MODE_LIST_DIR && file_area.dir[gDirCode].files == 0)
+		if (pFileList.length == 0)
 		{
-			displayMsg("There are no more files in the directory.", false);
-			retObj.exitNow = true;
-		}
-		else if (pFileList.length == 0)
-		{
-			displayMsg("There are no more files.", false);
+			displayMsg(gScriptMode == MODE_LIST_DIR ? "There are no more files in the directory." : "There are no more files.", false);
 			retObj.exitNow = true;
 		}
 	}
@@ -3116,6 +2463,7 @@ function confirmAndRemoveFilesFromFilebase(pFileList, pFileListMenu)
 	retObj.refreshedSelectedFilesAlready = true;
 	if (removeFilesConfirmed)
 	{
+		retObj.filesProcessed = true;
 		retObj.filesDeleted = true; // Assume true even if some deletions may fail
 
 		var fileIndexes = [];
@@ -3171,7 +2519,14 @@ function confirmAndRemoveFilesFromFilebase(pFileList, pFileListMenu)
 				// If the remove failed with deleting the file, then try without deleting the file
 				if (!removeFileSucceeded)
 				{
-					removeFileSucceeded = filebase.remove(pFileList[fileIdx].name, false);
+					try
+					{
+						removeFileSucceeded = filebase.remove(pFileList[fileIdx].name, false);
+					}
+					catch (error)
+					{
+						log(LOG_ERR, "ddfilelister: " + error);
+					}
 					if (removeFileSucceeded)
 					{
 						var logMsg = "ddfilelister: Removed " + filenameFullPath + " from the "
@@ -3281,16 +2636,21 @@ function toggleExtdDescriptionsForUser(pUsingLightbarInterface)
 	if (userCanToggle)
 	{
 		user.settings ^= USER_EXTDESC; // Toggle the user's extended descriptions setting
-		// If using the lightbar interface, then re-create the lightbar file list menu
-		if (pUsingLightbarInterface)
+		if (gUsingRIP)
+			toggleExtdDescriptions_RIP();
+		else
 		{
-			var currentSelectedItemIdx = gFileListMenu.selectedItemIdx;
-			var listPopRetObj = populateFileList(gScriptMode);
-			if (listPopRetObj.exitNow) // Shouldn't happen here, but just in case
-				exit(0);
-			gFileListMenu = createFileListMenu(gFileMenuBar.getAllActionKeysStr(true, true) + KEY_LEFT + KEY_RIGHT + KEY_DEL /*+ CTRL_C*/);
-			gFileListMenu.SetSelectedItemIdx(currentSelectedItemIdx);
-			retObj.reDrawMainScreenContent = true;
+			setListColumnIndexes();
+			displayListHdrLine.formatStr = undefined; // So that it will be made again
+			// If using the lightbar interface, then re-create the lightbar file list menu
+			if (pUsingLightbarInterface)
+			{
+				var currentSelectedItemIdx = gFileListMenu.selectedItemIdx;
+				gFileListMenu = createFileListMenu(gFileMenuBar.getAllActionKeysStr(true, true) + KEY_LEFT + KEY_RIGHT + KEY_DEL /*+ CTRL_C*/);
+				gFileListMenu.SetSelectedItemIdx(currentSelectedItemIdx);
+				retObj.reDrawListerHeader = true;
+				retObj.reDrawMainScreenContent = true;
+			}
 		}
 	}
 
@@ -3459,11 +2819,6 @@ function DDFileMenuBar_getItemTextFromIdx(pIdx)
 // For the DDFileMenuBar class: Writes the prompt text at the defined location
 function DDFileMenuBar_writePromptLine()
 {
-	// In RIP mode, the command bar is drawn with RIP graphics (writeRIPCommandBar),
-	// so skip the ANSI text-based prompt line to avoid text leaking into the
-	// RIP graphics viewport.
-	if (gUsingRIP)
-		return;
 	// Place the cursor at the defined location, then write the prompt text
 	if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 		console.gotoxy(this.pos.x, this.pos.y);
@@ -3482,23 +2837,17 @@ function DDFileMenuBar_refreshWithNewAction(pCmdIdx)
 	if (!this.cmdArray[pCmdIdx].displayItem)
 		return;
 
-	// In RIP mode, skip the ANSI text updates — the RIP command bar is drawn
-	// separately with RIP graphics and doesn't need ANSI text refreshes.
-	// Just update the internal state (currentCommandIdx and promptText).
-	if (!gUsingRIP)
+	// Refresh the prompt area for the previous index with regular colors
+	var itemText = this.getItemTextFromIdx(this.currentCommandIdx);
+	if (console.term_supports(USER_ANSI))
 	{
-		// Refresh the prompt area for the previous index with regular colors
-		var itemText = this.getItemTextFromIdx(this.currentCommandIdx);
-		if (console.term_supports(USER_ANSI))
-		{
-			console.gotoxy(this.cmdArray[this.currentCommandIdx].pos, this.pos.y);
-			console.print("\x01n" + this.getDDFileMenuBarItemText(itemText, false, false));
-			// Draw the new item text with selected colors
-			itemText = this.getItemTextFromIdx(pCmdIdx);
-			console.gotoxy(this.cmdArray[pCmdIdx].pos, this.pos.y);
-			console.print("\x01n" + this.getDDFileMenuBarItemText(itemText, true, false));
-			console.gotoxy(this.pos.x+strip_ctrl(this.promptText).length-1, this.pos.y);
-		}
+		console.gotoxy(this.cmdArray[this.currentCommandIdx].pos, this.pos.y);
+		console.print("\x01n" + this.getDDFileMenuBarItemText(itemText, false, false));
+		// Draw the new item text with selected colors
+		itemText = this.getItemTextFromIdx(pCmdIdx);
+		console.gotoxy(this.cmdArray[pCmdIdx].pos, this.pos.y);
+		console.print("\x01n" + this.getDDFileMenuBarItemText(itemText, true, false));
+		console.gotoxy(this.pos.x+strip_ctrl(this.promptText).length-1, this.pos.y);
 	}
 
 	this.lastCommandIdx = this.currentCommandIdx;
@@ -3758,50 +3107,71 @@ function moveFileToOtherFilebase(pSrcFileMetadata, pDestDirCode)
 	// information.  Get a metadata object with maximum information so we have all
 	// metadata available.
 	var srcFilebase = new FileBase(pSrcFileMetadata.dirCode);
-	if (srcFilebase.open())
+	if (!srcFilebase.open())
 	{
-		var extdFileInfo = srcFilebase.get(pSrcFileMetadata, FileBase.DETAIL.MAX);
-		// Move the file over, remove it from the original filebase, and add it to the new filebase
-		var srcFilenameFull = srcFilebase.get_path(pSrcFileMetadata.name);
-		var destFilenameFull = file_area.dir[pDestDirCode].path + pSrcFileMetadata.name;
-		if (file_rename(srcFilenameFull, destFilenameFull))
-		{
-			if (srcFilebase.remove(pSrcFileMetadata.name, false))
-			{
-				// Add the file to the other directory
-				var destFilebase = new FileBase(pDestDirCode);
-				if (destFilebase.open())
-				{
-					retObj.moveSucceeded = destFilebase.add(extdFileInfo);
-					destFilebase.close();
-				}
-				else
-				{
-					retObj.failReason = "Failed to open the destination filebase";
-					// Try to add the file back to the source filebase
-					var moveBackSucceeded = false;
-					if (file_rename(destFilenameFull, srcFilenameFull))
-						moveBackSucceeded = srcFilebase.add(extdFileInfo);
-					if (!moveBackSucceeded)
-						retObj.failReason += " & moving the file back failed";
-				}
-			}
-			else
-				retObj.failReason = "Failed to remove the file from the source directory";
-		}
-		else
-			retObj.failReason = "Failed to move the file to the new filebase directory";
-
-		srcFilebase.close();
+		retObj.failReason = "Failed to open filebase: " + getLibAndDirDesc(pSrcFileMetadata.dirCode);
+		return retObj;
 	}
+	var destFilebase = new FileBase(pDestDirCode);
+	if (!destFilebase.open())
+	{
+		srcFilebase.close();
+		retObj.failReason = "Failed to open the destination filebase";
+		return retObj;
+	}
+
+	// Add or remove a file in a filebase.  These can throw an exception.
+	var addFile = function(pFilebase, pMetadata) {
+		try
+		{
+			return pFilebase.add(pMetadata);
+		}
+		catch (error)
+		{
+			log(LOG_ERR, "ddfilelister: " + error);
+			return false;
+		}
+	};
+	var removeFile = function(pFilebase, pFilename) {
+		try
+		{
+			return pFilebase.remove(pFilename, false);
+		}
+		catch (error)
+		{
+			log(LOG_ERR, "ddfilelister: " + error);
+			return false;
+		}
+	};
+
+	var extdFileInfo = srcFilebase.get(pSrcFileMetadata.name, FileBase.DETAIL.MAX);
+	var srcFilenameFull = srcFilebase.get_path(pSrcFileMetadata.name);
+	var destFilenameFull = file_area.dir[pDestDirCode].path + pSrcFileMetadata.name;
+	if (extdFileInfo == null)
+		retObj.failReason = "Failed to get the file's information";
+	// Moving the file would overwrite one with the same name
+	else if (file_exists(destFilenameFull) || destFilebase.get(pSrcFileMetadata.name) != null)
+		retObj.failReason = "The destination directory already has a file with that name";
+	// Move the file over, remove it from the original filebase, and add it to the new filebase
+	else if (!file_rename(srcFilenameFull, destFilenameFull))
+		retObj.failReason = "Failed to move the file to the new filebase directory";
+	else if (!removeFile(srcFilebase, pSrcFileMetadata.name))
+	{
+		retObj.failReason = "Failed to remove the file from the source directory";
+		if (!file_rename(destFilenameFull, srcFilenameFull))
+			retObj.failReason += " & moving the file back failed";
+	}
+	else if (addFile(destFilebase, extdFileInfo))
+		retObj.moveSucceeded = true;
 	else
 	{
-		var libIdx = file_area.dir[pSrcFileMetadata.dirCode].lib_index;
-		var dirIdx = file_area.dir[pSrcFileMetadata.dirCode].index;
-		var libDesc = file_area.lib_list[libIdx].description;
-		var dirDesc =  file_area.dir[pSrcFileMetadata.dirCode].description;
-		retObj.failreason = "Failed to open filebase: " + libDesc + " - " + dirDesc;
+		retObj.failReason = "Failed to add the file to the destination filebase";
+		// Try to add the file back to the source filebase
+		if (!file_rename(destFilenameFull, srcFilenameFull) || !addFile(srcFilebase, extdFileInfo))
+			retObj.failReason += " & moving the file back failed";
 	}
+	destFilebase.close();
+	srcFilebase.close();
 
 	return retObj;
 }
@@ -4016,146 +3386,6 @@ function displayFileLibAndDirHeader(pTextOnly, pDirCodeOverride, pNumberedMode)
 		dirName = "Various";
 	}
 
-	// RIP header display: Supports three modes:
-	// 1. Custom .rip header file — send raw RIP command lines from the file
-	// 2. Custom ASCII/CP437 header lines — draw them as RIP text on a black background
-	// 3. Default header — draw a styled RIP button with "DD File Lister" title and lib/dir info
-	if (gUsingRIP)
-	{
-		var ripHdrPixelHeight = 50; // Default header height in pixels
-
-		if (gCustomRIPHdrFilename.length > 0)
-		{
-			// Mode 1: Custom .rip header file — load and send each line as raw RIP.
-			// Each line in the .rip file is a RIP command line (starting with !).
-			// The header height defaults to 50px; if the sysop needs a different
-			// height, they can set headerRIPHeight in the config file.
-			var ripLines = loadTextFileIntoArray(gCustomRIPHdrFilename, 100);
-			for (var i = 0; i < ripLines.length; ++i)
-			{
-				var ripLine = ripLines[i];
-				// Replace @-codes for library/directory info so custom RIP headers
-				// can include dynamic content just like custom ASCII headers.
-				ripLine = ripLine.replace(/@LIB@/gi, libName);
-				ripLine = ripLine.replace(/@LIBL@/gi, libDesc);
-				ripLine = ripLine.replace(/@DIR@/gi, dirName);
-				ripLine = ripLine.replace(/@DIRL@/gi, dirDesc);
-				// Strip the leading ! if present — sendRIP adds its own
-				if (ripLine.length > 0 && ripLine.charAt(0) === "!")
-					ripLine = ripLine.substring(1);
-				if (ripLine.length > 0)
-					sendRIP(ripLine);
-			}
-			// Use configured RIP header height if available, otherwise default
-			if (typeof gSettings.headerRIPHeight === "number" && gSettings.headerRIPHeight > 0)
-				ripHdrPixelHeight = gSettings.headerRIPHeight;
-		}
-		else if (gCustomFileListHdrLines.length > 0)
-		{
-			// Mode 2: Custom ASCII/CP437 header lines — draw as RIP text.
-			// First fill the header background with black, then render each line
-			// using the default 8x8 RIP font (1 line = 8px + 2px spacing = 10px).
-			var lineHeight = 10; // 8px glyph height + 2px spacing
-			ripHdrPixelHeight = gCustomFileListHdrLines.length * lineHeight + 4; // +4 for top/bottom padding
-			var rip = RIPFillStyleNumeric(1, RIP_COLOR_BLACK);
-			rip += RIPBarNumeric(0, 0, 639, ripHdrPixelHeight - 1);
-			rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-			rip += RIPColorNumeric(RIP_COLOR_LT_GRAY);
-			for (var i = 0; i < gCustomFileListHdrLines.length; ++i)
-			{
-				// Replace @-codes for library/directory info
-				var fileLine = gCustomFileListHdrLines[i];
-				fileLine = fileLine.replace(/@LIB@/gi, libName);
-				fileLine = fileLine.replace(/@LIBL@/gi, libDesc);
-				fileLine = fileLine.replace(/@DIR@/gi, dirName);
-				fileLine = fileLine.replace(/@DIRL@/gi, dirDesc);
-				// Also handle -L and -R formatted @-codes
-				var atCodeObj = findWholeAtCode(fileLine, "LIB-", true);
-				if (atCodeObj.startIdx > -1 && atCodeObj.fieldLen > 0)
-				{
-					var fmtStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-					fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"),
-					                            format(fmtStr, libName.substring(0, atCodeObj.fieldLen)));
-				}
-				atCodeObj = findWholeAtCode(fileLine, "LIBL-", true);
-				if (atCodeObj.startIdx > -1 && atCodeObj.fieldLen > 0)
-				{
-					var fmtStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-					fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"),
-					                            format(fmtStr, libDesc.substring(0, atCodeObj.fieldLen)));
-				}
-				atCodeObj = findWholeAtCode(fileLine, "DIR-", true);
-				if (atCodeObj.startIdx > -1 && atCodeObj.fieldLen > 0)
-				{
-					var fmtStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-					fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"),
-					                            format(fmtStr, dirName.substring(0, atCodeObj.fieldLen)));
-				}
-				atCodeObj = findWholeAtCode(fileLine, "DIRL-", true);
-				if (atCodeObj.startIdx > -1 && atCodeObj.fieldLen > 0)
-				{
-					var fmtStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-					fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"),
-					                            format(fmtStr, dirDesc.substring(0, atCodeObj.fieldLen)));
-				}
-				// Strip Ctrl-A attribute codes (not all control chars) since they
-				// can't be rendered with RIP text commands
-				fileLine = strip_ctrl_a(fileLine);
-				// Strip pipe codes (e.g., |07, |15) — these are Synchronet color
-				// attribute codes that appear in .msg/.ans files.  A pipe followed
-				// by two digits is a color code; remove them so the `|` doesn't get
-				// interpreted as a RIP command prefix character.
-				fileLine = fileLine.replace(/\|[0-9]{2}/g, "");
-				// Remove any remaining `|` characters — the RIP parser treats `|`
-				// as a command prefix, so literal `|` in text would corrupt the
-				// RIP command stream.  Replace with a space to preserve spacing.
-				fileLine = fileLine.replace(/\|/g, " ");
-				// Truncate to fit within the 640px-wide viewport (80 chars at 8px each)
-				fileLine = fileLine.substring(0, 80);
-				var textY = 2 + i * lineHeight;
-				rip += RIPTextXYNumeric(4, textY, fileLine);
-			}
-			rip += RIPGotoXYNumeric(0, 0);
-			sendRIP(rip);
-		}
-		else
-		{
-			// Mode 3: Default built-in RIP header — draw a styled button with
-			// "DD File Lister" title and library/directory info.
-			var hdrText = "DD File Lister";
-			var rip = buildRIPHdr("", RIP_FONT_TRIPLEX, 2, RIP_COLOR_BLUE);
-			rip += RIPFontStyleNumeric(RIP_FONT_TRIPLEX, 0, 2, 0);
-			rip += RIPColorNumeric(RIP_COLOR_BLUE);
-			rip += RIPTextXYNumeric(12, 5, hdrText);
-			rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-			var infoTextX = 320;
-			var maxInfoChars = Math.floor((635 - infoTextX) / 8);
-			var libStr = "Lib #" + (libIdx + 1) + ": " + libDesc;
-			var dirStr = "Dir #" + (dirIdx + 1) + ": " + dirDesc;
-			libStr = libStr.substring(0, maxInfoChars);
-			dirStr = dirStr.substring(0, maxInfoChars);
-			rip += RIPColorNumeric(RIP_COLOR_BLUE);
-			rip += RIPTextXYNumeric(infoTextX, 10, libStr);
-			rip += RIPColorNumeric(RIP_COLOR_RED);
-			rip += RIPTextXYNumeric(infoTextX, 20, dirStr);
-			rip += RIPGotoXYNumeric(0, 0);
-			sendRIP(rip);
-			ripHdrPixelHeight = 50;
-		}
-
-		if (dispHdrFirstRun)
-		{
-			gNumHeaderLinesDisplayed = 0; // RIP doesn't use text rows for the header
-			gRIP.HDR_HEIGHT = ripHdrPixelHeight;
-			// Menu starts below the header + column label row
-			gRIP.MENU_Y = gRIP.HDR_HEIGHT + gRIP.COL_HDR_HEIGHT;
-			gRIP.MENU_HEIGHT = gRIP.CMD_BAR_Y - gRIP.MENU_Y;
-		}
-		// Draw the column label row between the header and the file list menu.
-		drawRIPColumnLabels();
-		return;
-	}
-
 	// If a custom file list header is to be used, then display it; otherwise,
 	// display the default built-in header.
 	if (gCustomFileListHdrLines.length > 0)
@@ -4170,43 +3400,7 @@ function displayFileLibAndDirHeader(pTextOnly, pDirCodeOverride, pNumberedMode)
 			// here to ensure the correct directory information is displayed. Then
 			// use console.putmsg() to handle other @-codes etc.
 			var fileLine = gCustomFileListHdrLines[i];
-			fileLine = fileLine.replace(/@LIB@/gi, libName); // File library name
-			fileLine = fileLine.replace(/@LIBL@/gi, libDesc); // File library description
-			fileLine = fileLine.replace(/@DIR@/gi, dirName); // File directory name
-			fileLine = fileLine.replace(/@DIRL@/gi, dirDesc); // File directory description
-			// Look for versions with -L or -R for limited width
-			var atCodeObj = findWholeAtCode(fileLine, "LIB-", true);
-			if (atCodeObj.startIdx > -1 && atCodeObj.fieldLen > 0)
-			{
-				// File library name
-				var formatStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-				var text = format(formatStr, libName.substring(0, atCodeObj.fieldLen));
-				fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"), text);
-			}
-			atCodeObj = findWholeAtCode(fileLine, "LIBL-", true);
-			if (atCodeObj.startIdx > -1)
-			{
-				// File library description
-				var formatStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-				var text = format(formatStr, libDesc.substring(0, atCodeObj.fieldLen));
-				fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"), text);
-			}
-			atCodeObj = findWholeAtCode(fileLine, "DIR-", true);
-			if (atCodeObj.startIdx > -1)
-			{
-				// Directory name
-				var formatStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-				var text = format(formatStr, dirName.substring(0, atCodeObj.fieldLen));
-				fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"), text);
-			}
-			atCodeObj = findWholeAtCode(fileLine, "DIRL-", true);
-			if (atCodeObj.startIdx > -1)
-			{
-				// Directory description
-				var formatStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
-				var text = format(formatStr, dirDesc.substring(0, atCodeObj.fieldLen));
-				fileLine = fileLine.replace(new RegExp(escapeRegExp(atCodeObj.atCode), "gi"), text);
-			}
+			fileLine = replaceHeaderAtCodes(fileLine, { libName: libName, libDesc: libDesc, dirName: dirName, dirDesc: dirDesc });
 			// P_UTF8 or P_NONE?
 			console.putmsg(fileLine, P_AUTO_UTF8);
 			console.crlf();
@@ -4295,6 +3489,33 @@ function displayFileLibAndDirHeader(pTextOnly, pDirCodeOverride, pNumberedMode)
 		}
 	}
 }
+// Replaces the @-codes for the file library & directory in a line of a custom header
+//
+// Parameters:
+//  pLine: The line
+//  pNames: An object with the text for the @-codes: libName, libDesc, dirName, dirDesc
+//
+// Return value: The line with the @-codes replaced
+function replaceHeaderAtCodes(pLine, pNames)
+{
+	var atCodeProps = { LIB: "libName", LIBL: "libDesc", DIR: "dirName", DIRL: "dirDesc" };
+	var line = pLine.replace(/@(LIBL?|DIRL?)@/gi, function(pWholeStr, pAtCode) {
+		return pNames[atCodeProps[pAtCode.toUpperCase()]];
+	});
+	// Look for versions with -L or -R for limited width
+	for (var atCode in atCodeProps)
+	{
+		var atCodeObj = findWholeAtCode(line, atCode + "-", true);
+		if (atCodeObj.startIdx > -1 && atCodeObj.fieldLen > 0)
+		{
+			var formatStr = "%" + (atCodeObj.isRightJustify ? "" : "-") + atCodeObj.fieldLen + "s";
+			var text = format(formatStr, pNames[atCodeProps[atCode]].substring(0, atCodeObj.fieldLen));
+			line = line.split(atCodeObj.atCode).join(text);
+		}
+	}
+	return line;
+}
+
 // Displays the header line with the column headers for the file list
 //
 // Parameters:
@@ -4378,12 +3599,15 @@ function findWholeAtCode(pStr, pAtCodeStart, pCheckDashLOrDashR)
 				{
 					// See if it has [ and ] characters
 					var leftBracketIdx = pStr.indexOf("[", idx);
-					if (leftBracketIdx > idx)
-					{
-						var rightBracketIdx = pStr.indexOf("]", leftBracketIdx+1);
+					if (leftBracketIdx > idx && leftBracketIdx < endIdx)
 						retObj.fieldLen = endIdx - idx;
-						retObj.isRightJustify = hasDashR;
-					}
+					// Otherwise, there can be a number with the length (such as @DIRL-L30@); if not, the
+					// length is the length of the whole @-code (such as @DIRL-L###########@)
+					else if (/^[0-9]+$/.test(pStr.substring(nextIdx+1, endIdx)))
+						retObj.fieldLen = parseInt(pStr.substring(nextIdx+1, endIdx), 10);
+					else
+						retObj.fieldLen = endIdx - idx + 1;
+					retObj.isRightJustify = hasDashR;
 				}
 			}
 		}
@@ -4400,10 +3624,6 @@ function findWholeAtCode(pStr, pAtCodeStart, pCheckDashLOrDashR)
 // Return value: The DDLightbarMenu object for the file list in the file directory
 function createFileListMenu(pQuitKeys)
 {
-	// RIP branch: Create a RIPLightbarMenu instead of DDLightbarMenu
-	if (gUsingRIP)
-		return createFileListMenu_RIP(pQuitKeys);
-
 	// Create the menu object.  Place it below the header lines (which should have been written
 	// before this), and also leave 1 row at the bottom for the prompt line
 	var startRow = gNumHeaderLinesDisplayed > 0 ? gNumHeaderLinesDisplayed + 1 : 1;
@@ -4549,298 +3769,6 @@ function createFileListMenu(pQuitKeys)
 	}
 
 	return fileListMenu;
-}
-
-// Creates the file list menu for RIP terminals using RIPLightbarMenu.
-// This is the RIP equivalent of the DDLightbarMenu created in createFileListMenu().
-// It uses pixel-based positioning (640x350 viewport) instead of text-cell positioning,
-// but provides the same functional interface: overridden NumItems()/GetItem() that
-// reference gFileList, an OnItemNav callback for extended descriptions, multi-select
-// support, and additional quit keys from the command bar.
-//
-// Parameters:
-//  pQuitKeys: String of additional key characters that should exit the menu's input
-//             loop (typically the command bar hotkeys + arrow keys for bar navigation)
-function createFileListMenu_RIP(pQuitKeys)
-{
-	var menuX = gRIP.MENU_X;
-	var menuY = gRIP.MENU_Y;
-	var menuWidth = gRIP.MENU_WIDTH;
-	var menuHeight = gRIP.MENU_HEIGHT;
-	// When extended descriptions are enabled, the menu only takes the left portion
-	// of the screen; the right portion is reserved for the description text area
-	// (drawn by displayFileExtDescOnMainScreen_RIP).  Match the ANSI lightbar
-	// menu width exactly: the ANSI menu uses (gListIdxes.fileSizeEnd + 1) columns.
-	// Converting to pixels at 8px per character gives us the same character count
-	// for descriptions in both interfaces.
-	if (extendedDescEnabled())
-		menuWidth = (gListIdxes.fileSizeEnd + 1) * 8; // Match ANSI menu width exactly
-
-	// Create without a border (false) — the menu fills its area directly
-	var fileListMenu = new RIPLightbarMenu(menuX, menuY, menuWidth, menuHeight, false);
-	fileListMenu.multiSelect = true;
-	// Keep the menu open after selection so the main loop can process the action
-	// (e.g. view file info) and then return to the menu.
-	fileListMenu.exitOnItemSelect = false;
-
-	// Compute column widths using the same values as the ANSI menu (gListIdxes).
-	// This ensures filenames, file sizes, and descriptions use the same column
-	// widths in both RIP and CP437/ANSI modes.  The gListIdxes values are
-	// adjusted by populateFileList() based on whether extended descriptions are
-	// enabled and the longest filename in the directory.
-	fileListMenu.filenameLen = gListIdxes.filenameEnd - gListIdxes.filenameStart;
-	fileListMenu.fileSizeLen = gListIdxes.fileSizeEnd - gListIdxes.fileSizeStart - 1;
-	var totalChars = Math.floor(menuWidth / 8);
-	// When extended descriptions are disabled, the short description column
-	// fills the remaining width inside the menu.  If the menu will need a
-	// scrollbar (more files than visible rows), reduce the available characters
-	// so descriptions don't run into the scrollbar area (14px + 2px gap = 2 chars).
-	var sbCharsAdjust = 0;
-	if (!extendedDescEnabled())
-	{
-		var itemHeight = 16;
-		var maxVisible = Math.floor(menuHeight / itemHeight);
-		if (gFileList.length > maxVisible)
-			sbCharsAdjust = 2; // scrollbar (14px) + gap (2px) = 16px = 2 chars
-	}
-	var remainingChars = totalChars - fileListMenu.filenameLen - fileListMenu.fileSizeLen - 2 - sbCharsAdjust;
-	fileListMenu.shortDescLen = Math.max(10, remainingChars);
-	fileListMenu.extdDescEnabled = extendedDescEnabled();
-	// When extended descriptions are enabled, the menu only contains filenames
-	// and sizes (descriptions are in a separate right-side panel), so items
-	// should always fit within the menu width.  Suppress the horizontal scrollbar
-	// to avoid reserving space for it and to keep the layout clean.
-	if (fileListMenu.extdDescEnabled)
-		fileListMenu.noHorizontalScrollbar = true;
-
-	// Add additional quit keys
-	if (typeof pQuitKeys === "string")
-		fileListMenu.AddAdditionalQuitKeys(pQuitKeys);
-
-	// Override NumItems to use the global file list
-	fileListMenu.NumItems = function() {
-		return gFileList.length;
-	};
-
-	fileListMenu.lastFileDirCode = "";
-	// Override GetItem to dynamically format file list items from gFileList.
-	// This avoids pre-loading all items into menuItems[] — the RIPLightbarMenu
-	// calls GetItem(idx) on demand as it draws each visible row.
-	//
-	// The filename is split into base name (left-justified) and extension
-	// (right-justified within the filename column), matching the CP437/ANSI
-	// version's columnar layout.  The full line fills the menu width:
-	//   BASENAME     .EXT  693.33K  Description text...
-	fileListMenu.GetItem = function(pIdx) {
-		if (pIdx < 0 || pIdx >= gFileList.length)
-			return null;
-		// When doing a file search across multiple directories, update the
-		// header to show the library/directory of the currently-displayed file
-		// whenever it changes (so the user knows which directory each file is in).
-		var allSameDir = (typeof(gFileList.allSameDir) === "boolean" ? gFileList.allSameDir : false);
-		if (isDoingFileSearch() && !allSameDir && gFileList[pIdx].dirCode != this.lastFileDirCode)
-		{
-			if ((gListBehavior & FL_NO_HDR) != FL_NO_HDR)
-				displayFileLibAndDirHeader(true, gFileList[pIdx].dirCode, false);
-		}
-		this.lastFileDirCode = gFileList[pIdx].dirCode;
-
-		var menuItemObj = this.MakeItemWithRetval(pIdx);
-		// Split the filename into base name and extension (including the dot).
-		// The extension is right-justified within the filename column, and the
-		// base name is left-justified — giving a clean columnar look where all
-		// extensions line up vertically.
-		var fullName = gFileList[pIdx].name;
-		var ext = file_getext(fullName);
-		var baseName = "";
-		if (typeof ext === "string")
-		{
-			baseName = file_getname(fullName);
-			var extIdx = baseName.indexOf(ext);
-			if (extIdx >= 0)
-				baseName = baseName.substring(0, extIdx);
-			// The extension column width is the extension length (including dot).
-			// The base name gets the remaining width within filenameLen.
-			var baseWidth = this.filenameLen - ext.length;
-			if (baseName.length > baseWidth)
-				baseName = baseName.substring(0, baseWidth);
-		}
-		else
-		{
-			// No extension — use the full filename, left-justified
-			ext = "";
-			baseName = fullName.substring(0, this.filenameLen);
-		}
-		// Build the filename column: base name left-justified, extension right-justified
-		var filenameCol = format("%-" + (this.filenameLen - ext.length) + "s%s", baseName, ext);
-
-		var fileSizeStr = file_size_str(gFileList[pIdx].size, null, FILE_SIZE_PRECISION);
-		var sizeStr = fileSizeStr.substring(0, this.fileSizeLen);
-		// Build the full line, filling the entire menu width.
-		// The layout spreads base name, extension, and file size across the
-		// available width:
-		//   BASENAME       .EXT 693.33K
-		//   ^left-just     ^right-just ^right-just at far edge
-		var totalChars = Math.floor(this._layout ? (this._layout.menuRightX - this._layout.menuLeftX) / 8 : this.size.width / 8);
-		if (this.extdDescEnabled)
-		{
-			// Extended descriptions are in a separate panel — the entire menu
-			// width is available for base name + extension + file size.
-			// All three sub-columns use fixed widths so they line up vertically:
-			//   [baseName     ][.EXT][ 693.33K]
-			//   ^left-just     ^fixed ^right-justified, fixed fileSizeLen
-			// The file size column is always fileSizeLen chars wide (right-justified).
-			// The extension column is always extColWidth chars wide (right-justified).
-			// The base name column gets the remaining space (left-justified).
-			var extColWidth = 5; // Fixed width for extension column (e.g., ".ZIP " or ".zip ")
-			var sizeColWidth = this.fileSizeLen; // Fixed width for size (7 chars)
-			var baseAreaWidth = totalChars - extColWidth - 1 - sizeColWidth; // 1 space before size
-			if (baseName.length > baseAreaWidth)
-				baseName = baseName.substring(0, baseAreaWidth);
-			// Build each fixed-width column:
-			// Base name: left-justified in baseAreaWidth chars
-			// Extension: right-justified in extColWidth chars
-			// Size: right-justified in sizeColWidth chars, preceded by a space
-			menuItemObj.text = format("%-" + baseAreaWidth + "s%" + extColWidth + "s %" + sizeColWidth + "s",
-			                          baseName, ext, sizeStr);
-		}
-		else
-		{
-			// Without extended descriptions, the line has filename + size + description.
-			// The filename+extension fill the filenameLen column, then the description
-			// follows.  The description is NOT truncated — if it extends beyond the
-			// visible menu width, RIPLightbarMenu's horizontal scrollbar will
-			// automatically appear to let the user scroll right to see it all.
-			var desc = (typeof(gFileList[pIdx].desc) === "string" ? gFileList[pIdx].desc : "");
-			desc = stripBadCharsFromStr(desc, true);
-			desc = removeOrReplaceSyncCursorMovementChars(desc, false);
-			if (gSettings.useFilenameIfNoDescription_ShortDescs && (desc == "" || /^\s+$/.test(desc)))
-				desc = gFileList[pIdx].name;
-			menuItemObj.text = format("%-" + this.filenameLen + "s %" + this.fileSizeLen + "s %s",
-			                          filenameCol, sizeStr, desc);
-		}
-		return menuItemObj;
-	};
-
-	fileListMenu.selectedItemIndexes = {};
-	fileListMenu.numSelectedItemIndexes = function() {
-		return Object.keys(this.selectedItemIndexes).length;
-	};
-
-	// Extended description navigation callback
-	if (extendedDescEnabled())
-	{
-		fileListMenu.OnItemNav = function(pOldItemIdx, pNewItemIdx) {
-			displayFileExtDescOnMainScreen_RIP(pNewItemIdx);
-		};
-		fileListMenu.callOnItemNavOnStartup = true;
-	}
-
-	return fileListMenu;
-}
-
-// Displays a file's extended description in the RIP graphics area to the right
-// of the file list menu.  This is the RIP equivalent of displayFileExtDescOnMainScreen().
-// The description area occupies the right portion of the screen (from pixel 344
-// to 639) — the left portion is used by the RIPLightbarMenu file list.
-//
-// The extended description is loaded from the filebase on demand and cached in
-// gFileList[pFileIdx].extdesc.  The text is word-wrapped to fit the available
-// width.  The file date is displayed at the bottom of the description area.
-//
-// Parameters:
-//  pFileIdx: Index into gFileList of the file whose description to display
-function displayFileExtDescOnMainScreen_RIP(pFileIdx)
-{
-	if (!gUsingRIP || pFileIdx < 0 || pFileIdx >= gFileList.length)
-		return;
-
-	// Extended description area: right side of the screen, next to the menu.
-	// The description starts right after the menu (matching the ANSI layout) with
-	// a small gap.  The character width matches the ANSI interface exactly:
-	// ANSI uses (console.screen_columns - menuWidth) characters for descriptions,
-	// and the menu width is (gListIdxes.fileSizeEnd + 1) characters.
-	var menuWidthChars = gListIdxes.fileSizeEnd + 1;
-	var descX = (menuWidthChars + 1) * 8; // +1 char gap between menu and desc area
-	var descY = gRIP.MENU_Y;
-	var descH = gRIP.MENU_HEIGHT;
-	var lineHeight = 10;
-	// Use the same character width as the ANSI interface for descriptions
-	var charsPerLine = console.screen_columns - menuWidthChars - 1;
-
-	var rip = "";
-	// Clear the description area
-	rip += RIPFillStyleNumeric(1, RIP_COLOR_BLACK);
-	rip += RIPBarNumeric(descX, descY, 639, descY + descH - 1);
-
-	// Get the file's extended description
-	var extdDesc = "";
-	if (typeof gFileList[pFileIdx].extdesc === "string")
-		extdDesc = stripBadCharsFromStr(gFileList[pFileIdx].extdesc, true);
-	else
-	{
-		// Try to load it from the filebase
-		var fileInfoObj = getFileInfoFromFilebase(pFileIdx);
-		if (fileInfoObj !== null && typeof fileInfoObj.extdesc === "string")
-		{
-			extdDesc = stripBadCharsFromStr(fileInfoObj.extdesc, true);
-			gFileList[pFileIdx].extdesc = extdDesc;
-		}
-	}
-
-	// Strip Ctrl-A codes and display as plain text.
-	// Strip Ctrl-A attribute codes (but NOT control characters like \n and \r,
-	// which are needed for line breaks).  strip_ctrl() removes ALL control chars
-	// including \n/\r, destroying line breaks — so use strip_ctrl_a() instead.
-	// Also strip pipe codes (|XX) and remaining literal `|` characters, since
-	// the RIP parser treats `|` as a command prefix.
-	extdDesc = strip_ctrl_a(extdDesc);
-	extdDesc = extdDesc.replace(/\|[0-9]{2}/g, "");
-	extdDesc = extdDesc.replace(/\|/g, " ");
-	// If no extended description, try using the short description
-	if (extdDesc.length === 0 && typeof gFileList[pFileIdx].desc === "string")
-		extdDesc = strip_ctrl_a(gFileList[pFileIdx].desc).replace(/\|[0-9]{2}/g, "").replace(/\|/g, " ");
-	if (extdDesc.length === 0)
-	{
-		// If still no description, show the filename
-		rip += RIPColorNumeric(RIP_COLOR_LT_GRAY);
-		rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-		rip += RIPTextXYNumeric(descX + 4, descY + 4, gFileList[pFileIdx].name);
-	}
-	else
-	{
-		// Normalize line endings and split into lines.  Descriptions may use
-		// \r\n (after lfexpand), \n only (from filebase), or \r only.
-		// Normalize to \n first, then split.
-		extdDesc = extdDesc.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-		var descLines = extdDesc.split("\n");
-		// Remove leading empty lines (same as ANSI version)
-		while (descLines.length > 0 && descLines[0].length === 0)
-			descLines.shift();
-		// Display the lines
-		var maxLines = Math.floor(descH / lineHeight);
-		rip += RIPColorNumeric(RIP_COLOR_LT_GRAY);
-		rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-		for (var wi = 0; wi < descLines.length && wi < maxLines; ++wi)
-		{
-			var lineText = descLines[wi].substring(0, charsPerLine);
-			if (lineText.length > 0)
-				rip += RIPTextXYNumeric(descX + 4, descY + 4 + wi * lineHeight, lineText);
-		}
-	}
-
-	// Also display the file date if available
-	if (typeof gFileList[pFileIdx].time === "number" && gFileList[pFileIdx].time > 0)
-	{
-		var maxLines = Math.floor(descH / lineHeight);
-		var dateY = descY + (maxLines - 1) * lineHeight;
-		var dateStr = system.datestr(gFileList[pFileIdx].time);
-		rip += RIPColorNumeric(RIP_COLOR_GREEN);
-		rip += RIPTextXYNumeric(descX + 4, dateY, "Date: " + dateStr);
-	}
-
-	rip += RIPGotoXYNumeric(0, 0);
-	sendRIP(rip);
 }
 
 // Creates the menu for choosing a file library (for moving a message to another message area).
@@ -5212,44 +4140,13 @@ function displayMsgs(pMsgArray, pIsError, pWaitAndErase)
 
 	var waitAndErase = (typeof(pWaitAndErase) === "boolean" ? pWaitAndErase : true);
 
-	// RIP message display
 	if (gUsingRIP)
 	{
-		var msgColor = pIsError ? RIP_COLOR_YELLOW : RIP_COLOR_LT_CYAN;
-		var boxW = 400;
-		var boxH = 40 + pMsgArray.length * 12;
-		var boxX = Math.floor((640 - boxW) / 2);
-		var boxY = Math.floor((350 - boxH) / 2);
-		var rip = "";
-		// Draw message box background with border
-		rip += RIPFillStyleNumeric(1, RIP_COLOR_LT_GRAY);
-		rip += RIPBarNumeric(boxX, boxY, boxX + boxW - 1, boxY + boxH - 1);
-		rip += RIPFillStyleNumeric(1, RIP_COLOR_WHITE);
-		rip += RIPBarNumeric(boxX, boxY, boxX + boxW - 1, boxY + 1);
-		rip += RIPBarNumeric(boxX, boxY, boxX + 1, boxY + boxH - 1);
-		rip += RIPFillStyleNumeric(1, RIP_COLOR_DK_GRAY);
-		rip += RIPBarNumeric(boxX, boxY + boxH - 2, boxX + boxW - 1, boxY + boxH - 1);
-		rip += RIPBarNumeric(boxX + boxW - 2, boxY, boxX + boxW - 1, boxY + boxH - 1);
-		// Title
-		var title = pIsError ? "Error" : "Message";
-		rip += RIPColorNumeric(RIP_COLOR_BLACK);
-		rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-		rip += RIPTextXYNumeric(boxX + 8, boxY + 4, title);
-		// Messages
-		rip += RIPColorNumeric(msgColor);
-		for (var i = 0; i < pMsgArray.length; ++i)
-		{
-			var msgText = strip_ctrl(pMsgArray[i]).substring(0, Math.floor(boxW / 8) - 2);
-			rip += RIPTextXYNumeric(boxX + 8, boxY + 20 + i * 12, msgText);
-		}
-		rip += RIPGotoXYNumeric(0, 0);
-		sendRIP(rip);
-		if (waitAndErase)
-			mswait(gErrorMsgWaitMS);
+		displayMsgs_RIP(pMsgArray, pIsError, waitAndErase);
 		return;
 	}
 
-	if (gSettings.useLightbarInterface)
+	if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 	{
 		// Draw the box border, then write the messages
 		var title = pIsError ? "Error" : "Message";
@@ -5294,8 +4191,7 @@ function displayMsg(pMsg, pIsError, pWaitAndErase)
 // Erases the message box screen area by re-drawing the necessary components
 function eraseMsgBoxScreenArea()
 {
-	// In RIP mode, the message box is drawn with RIP graphics and doesn't need
-	// ANSI text-based cleanup — the full screen will be redrawn by the main loop.
+	// In the RIP interface, a message erases itself
 	if (gUsingRIP)
 		return;
 	// Refresh the list header line and have the file list menu refresh itself over
@@ -5457,17 +4353,14 @@ function confirmFileActionWithUser(pFilenames, pActionName, pDefaultYes)
 		numFilenames = pFilenames.length;
 	if (numFilenames < 1)
 		return false;
+	else if (gUsingRIP)
+		return confirmFileAction_RIP(typeof(pFilenames) === "string" ? [pFilenames] : pFilenames, pActionName, pDefaultYes);
 	// If there is only 1 filename, then prompt the user
 	else if (numFilenames == 1)
 	{
 		var filename = (typeof(pFilenames) === "string" ? pFilenames : pFilenames[0]);
 		var shortFilename = shortenFilename(filename, Math.floor(console.screen_columns/2), false);
-		if (gUsingRIP)
-		{
-			// RIP: Show a graphical yes/no dialog instead of console.yesno()
-			actionConfirmed = showRIPYesNoDialog(pActionName + " " + shortFilename + "?", pDefaultYes);
-		}
-		else if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
+		if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 		{
 			drawSeparatorLine(1, console.screen_rows-2, console.screen_columns-1);
 			console.gotoxy(1, console.screen_rows-1);
@@ -5490,16 +4383,7 @@ function confirmFileActionWithUser(pFilenames, pActionName, pDefaultYes)
 	}
 	else
 	{
-		if (gUsingRIP)
-		{
-			// RIP: Show a scrollable dialog listing the files, then a yes/no dialog
-			var fileLines = [];
-			for (var i = 0; i < pFilenames.length; ++i)
-				fileLines.push(pFilenames[i]);
-			showRIPTextDialog(80, 40, 480, 200, pActionName + " files", fileLines, "yYnN");
-			actionConfirmed = showRIPYesNoDialog(pActionName + " " + pFilenames.length + " files?", pDefaultYes);
-		}
-		else if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
+		if (gSettings.useLightbarInterface && console.term_supports(USER_ANSI))
 		{
 			// Construct & draw a frame with the file list & display the frame to confirm with the
 			// user
@@ -5562,6 +4446,7 @@ function readConfigFile()
 		// maximum number of lines from the custom header file to display
 		headerFilename: "",
 		headerMaxLines: 5,
+		headerRIPHeight: 50,
 
 		// Colors
 		colors: {
@@ -5768,7 +4653,7 @@ function readConfigFile()
 			if (themeSettingsObj.hasOwnProperty("headerFilenameBase") && typeof(themeSettingsObj.headerFilenameBase) === "string")
 			{
 				// First, look for a .rip, .ans, or .asc as specified
-				if (console.term_supports(USER_RIP) && file_exists(themeSettingsObj.headerFilenameBase + ".rip"))
+				if (gUsingRIP && file_exists(themeSettingsObj.headerFilenameBase + ".rip"))
 					settingsObj.headerFilename = themeSettingsObj.headerFilenameBase + ".rip";
 				else if (console.term_supports(USER_ANSI) && file_exists(themeSettingsObj.headerFilenameBase + ".ans"))
 					settingsObj.headerFilename = themeSettingsObj.headerFilenameBase + ".ans";
@@ -5780,7 +4665,7 @@ function readConfigFile()
 				if (settingsObj.headerFilename.length == 0)
 				{
 					var filenameBase = backslash(fullpath(js.exec_dir)) + file_getname(themeSettingsObj.headerFilenameBase);
-					if (console.term_supports(USER_RIP) && file_exists(filenameBase + ".rip"))
+					if (gUsingRIP && file_exists(filenameBase + ".rip"))
 						settingsObj.headerFilename = filenameBase + ".rip";
 					else if (console.term_supports(USER_ANSI) && file_exists(filenameBase + ".ans"))
 						settingsObj.headerFilename = filenameBase + ".ans";
@@ -5792,6 +4677,9 @@ function readConfigFile()
 			}
 			if (themeSettingsObj.hasOwnProperty("headerMaxLines") && typeof(themeSettingsObj.headerMaxLines) === "number" && themeSettingsObj.headerMaxLines > 0)
 				settingsObj.headerMaxLines = themeSettingsObj.headerMaxLines;
+			// The height of a custom .rip header, in pixels
+			if (typeof(themeSettingsObj.headerRIPHeight) === "number" && themeSettingsObj.headerRIPHeight > 0)
+				settingsObj.headerRIPHeight = Math.floor(themeSettingsObj.headerRIPHeight);
 
 			// Set any color values specified
 			for (var prop in settingsObj.colors)
@@ -6102,6 +4990,9 @@ function parseArgs(argv)
 				gFilespec = argv[2];
 				gScriptMode = MODE_VIEWING_FILES; // Not sure if this is really necessary, but for completeness
 			}
+			// For any other mode, list the files that match the filespec
+			else if (argv[2].length > 0)
+				gFilespec = argv[2];
 		}
 
 		// Options that apply to both searching and listing
@@ -6386,6 +5277,30 @@ function populateFileList(pSearchMode)
 		return retObj;
 	}
 
+	setListColumnIndexes();
+
+	return retObj;
+}
+
+// Sets the column indexes for the file list (gListIdxes) to the defaults
+function setDefaultListColumnIndexes()
+{
+	gListIdxes.filenameStart = 0;
+	// The end index of each column includes the trailing space so that
+	// highlight colors will highlight the whole field
+	gListIdxes.filenameEnd = gListIdxes.filenameStart + 13;
+	gListIdxes.fileSizeStart = gListIdxes.filenameEnd;
+	gListIdxes.fileSizeEnd = gListIdxes.fileSizeStart + 7;
+	gListIdxes.descriptionStart = gListIdxes.fileSizeEnd;
+	gListIdxes.descriptionEnd = console.screen_columns - 1; // Leave 1 character remaining on the screen
+}
+
+// Sets the column indexes for the file list (gListIdxes), based on the filenames in the file
+// list and whether extended descriptions are enabled
+function setListColumnIndexes()
+{
+	setDefaultListColumnIndexes();
+
 	// Figure out the longest filename in the list.
 	var longestFilenameLen = 0;
 	for (var i = 0; i < gFileList.length; ++i)
@@ -6415,8 +5330,6 @@ function populateFileList(pSearchMode)
 		gListIdxes.fileSizeEnd = gListIdxes.fileSizeStart + 7;
 		gListIdxes.descriptionStart = gListIdxes.fileSizeEnd;
 	}
-
-	return retObj;
 }
 
 // Returns whether the Synchronet bool_search() function is available
@@ -6566,10 +5479,7 @@ function searchDirWithFilespec(pDirCode, pFilespec)
 	}
 	else
 	{
-		var libAndDirDesc = file_area.lib_list[libIdx].description + " - "
-						  + file_area.lib_list[libIdx].dir_list[dirIdx].description + " ("
-						  + file_area.lib_list[libIdx].dir_list[dirIdx].code + ")";
-		retObj.dirErrors.push("Failed to open " + libAndDirDesc);
+		retObj.dirErrors.push("Failed to open " + getLibAndDirDesc(pDirCode) + " (" + pDirCode + ")");
 	}
 	return retObj;
 }
@@ -6648,10 +5558,7 @@ function searchDirWithDescUpper(pDirCode, pSearchExpr)
 	}
 	else
 	{
-		var libAndDirDesc = file_area.lib_list[libIdx].description + " - "
-						  + file_area.lib_list[libIdx].dir_list[dirIdx].description + " ("
-						  + file_area.lib_list[libIdx].dir_list[dirIdx].code + ")";
-		retObj.dirErrors.push("Failed to open " + libAndDirDesc);
+		retObj.dirErrors.push("Failed to open " + getLibAndDirDesc(pDirCode) + " (" + pDirCode + ")");
 	}
 	return retObj;
 }
@@ -6707,10 +5614,7 @@ function searchDirNewFiles(pDirCode, pSinceTime)
 	}
 	else
 	{
-		var libAndDirDesc = file_area.lib_list[libIdx].description + " - "
-						  + file_area.lib_list[libIdx].dir_list[dirIdx].description + " ("
-						  + file_area.lib_list[libIdx].dir_list[dirIdx].code + ")";
-		retObj.dirErrors.push("Failed to open " + libAndDirDesc);
+		retObj.dirErrors.push("Failed to open " + getLibAndDirDesc(pDirCode) + " (" + pDirCode + ")");
 	}
 	return retObj;
 }
@@ -6826,14 +5730,33 @@ function extendedDescEnabled()
 	var userExtDescEnabled = ((user.settings & USER_EXTDESC) == USER_EXTDESC);
 	// TODO: If the traditional (non-lightbar) is enabled and/or the user's terminal doesn't support ANSI, or
 	// the user's terminal width is less than 80, this will cause the lister to not use extended file descriptions
-	return userExtDescEnabled && console.screen_columns >= 80 && gSettings.useLightbarInterface && console.term_supports(USER_ANSI);
+	return userExtDescEnabled && (gUsingRIP || (console.screen_columns >= 80 && gSettings.useLightbarInterface && console.term_supports(USER_ANSI)));
 }
 
 // Returns whether the user can enable extended descriptions (depends on their terminal size and whether
 // their terminal can use ANSI)
 function userCanEnableExtendedDescriptions()
 {
-	return console.screen_columns >= 80 && console.term_supports(USER_ANSI);
+	return gUsingRIP || (console.screen_columns >= 80 && console.term_supports(USER_ANSI));
+}
+
+// Loads a file's extended description from the filebase if that hasn't been done yet, such as when
+// the user turned on extended descriptions after the file list was loaded.
+//
+// Parameters:
+//  pFileMetadata: The file's metadata object.  If the file has an extended description, then it will
+//                 be added to this.
+function loadExtendedDesc(pFileMetadata)
+{
+	if (pFileMetadata.extdescLoaded || pFileMetadata.hasOwnProperty("extdesc"))
+		return;
+	pFileMetadata.extdescLoaded = true;
+	var extdMetadata = getFileInfoFromFilebase(pFileMetadata.dirCode, pFileMetadata.name, FileBase.DETAIL.EXTENDED);
+	if (extdMetadata != null && typeof(extdMetadata.extdesc) === "string" && extdMetadata.extdesc.length > 0)
+	{
+		pFileMetadata.extdesc = lfexpand(extdMetadata.extdesc).replace(/\r\n$/, "");
+		delete pFileMetadata.attrsConverted;
+	}
 }
 
 // Displays a file's extended description on the main screen, next to the
@@ -6857,6 +5780,7 @@ function displayFileExtDescOnMainScreen(pFileIdx, pStartScreenRow, pEndScreenRow
 
 	// Get the file description from its metadata object
 	var fileMetadata = gFileList[pFileIdx];
+	loadExtendedDesc(fileMetadata);
 	var fileDesc = "";
 	if (fileMetadata.hasOwnProperty("extdesc") && fileMetadata.extdesc.length > 0)
 		fileDesc = fileMetadata.extdesc;
@@ -7127,6 +6051,11 @@ function userCanDownloadFromFileArea_ShowErrorIfNot(pDirCode)
 	if (!userCanDownload)
 	{
 		// The user doesn't have permission to download from this directory
+		if (gUsingRIP)
+		{
+			displayMsg(getLibAndDirDesc(pDirCode) + "\n" + bbs.text(bbs.text.CantDownloadFromDir), true, true);
+			return false;
+		}
 		//file_area.dir[pDirCode].name
 		var areaFullDesc = file_area.dir[pDirCode].lib_name + ": " + file_area.dir[pDirCode].description;
 		areaFullDesc = word_wrap(areaFullDesc, console.screen_columns-1, areaFullDesc.length).replace(/\r|\n/g, "\r\n");
@@ -7366,6 +6295,29 @@ function getLibAndDirDesc(pDirCode)
 	return libDesc + " - " + dirDesc;
 }
 
+// Gets the names & descriptions of a file directory and its library
+//
+// Parameters:
+//  pDirCode: The internal directory code
+//
+// Return value: An object with the following properties:
+//               libIdx, dirIdx: The indexes of the library and the directory
+//               libName, libDesc: The name & description of the library
+//               dirName, dirDesc: The name & description of the directory
+function getLibAndDirNames(pDirCode)
+{
+	var dir = file_area.dir[pDirCode];
+	var lib = file_area.lib_list[dir.lib_index];
+	return {
+		libIdx: dir.lib_index,
+		dirIdx: dir.index,
+		libName: lib.name,
+		libDesc: lib.description,
+		dirName: dir.name,
+		dirDesc: dir.description
+	};
+}
+
 // Returns whether a name matches the user's name or alias, case-insensitively
 //
 // Parameters:
@@ -7504,62 +6456,24 @@ function doFileView(pDirCode, pFilespec)
 				else if (userInput == "B")
 				{
 					// Add the file to batch downloaded queue (confirm first)
-					var addFileConfirmed;
-					if (gUsingRIP)
-						addFileConfirmed = showRIPYesNoDialog(format("Add %s to batch DL?", fileMetadata.name), true);
-					else
+					console.crlf();
+					if (console.yesno(format("Add %s to your batch DL queue", fileMetadata.name)))
 					{
-						console.crlf();
-						addFileConfirmed = console.yesno(format("Add %s to your batch DL queue", fileMetadata.name));
-					}
-					if (addFileConfirmed)
-					{
-						// If the file isn't in the user's batch DL queue already, then add it.
 						var fileAlreadyInQueue = false;
 						var batchDLQueueStats = getUserDLQueueStats();
 						for (var fIdx = 0; fIdx < batchDLQueueStats.filenames.length && !fileAlreadyInQueue; ++fIdx)
 							fileAlreadyInQueue = (batchDLQueueStats.filenames[fIdx].filename == fileMetadata.name);
-						if (!fileAlreadyInQueue)
+						if (fileAlreadyInQueue)
+							printf(bbs.text(bbs.text.FileAlreadyInQueue), fileMetadata.name);
+						else
 						{
-							var addToQueueSuccessful = true;
-							var batchDLFilename = system.data_dir + "user/" + format("%04d", user.number) + ".dnload";
-							var batchDLFile = new File(batchDLFilename);
-							if (batchDLFile.open(batchDLFile.exists ? "r+" : "w+"))
-							{
-								batchDLFile.writeln("");
-
-								// Add the required "dir" and "desc" properties to the user's batch download
-								// queue file.  The section is the filename.  Also, this script should add a
-								// dirCode property to each metadata object in the list.
-								addToQueueSuccessful = batchDLFile.iniSetValue(fileMetadata.name, "dir", pDirCode);
-								if (addToQueueSuccessful)
-								{
-									var shortFileDesc = (typeof(fileMetadata.desc) === "string" ? fileMetadata.desc : "");
-									addToQueueSuccessful = batchDLFile.iniSetValue(fileMetadata.name, "desc", shortFileDesc);
-									// Update the batch DL queue stats object
-									++(batchDLQueueStats.numFilesInQueue);
-									batchDLQueueStats.filenames.push({ filename: fileMetadata.name, desc: shortFileDesc });
-									batchDLQueueStats.totalSize += fileMetadata.size;
-									if (fileMetadata.hasOwnProperty("cost"))
-										batchDLQueueStats.totalCost += fileMetadata.cost;
-								}
-
-								batchDLFile.close();
-							}
-
-							if (addToQueueSuccessful)
+							if (addFilesToUserDLQueue([fileMetadata]).filenamesFailed.length == 0)
 								printf("\x01n\x01c\x01h%s\x01n\x01c was added to your batch DL queue.\x01n", fileMetadata.name);
 							else
 								printf("\x01n\x01y\x01hFailed to add \x01w%s \x01yto your batch DL queue\x01n", fileMetadata.name);
 							console.crlf();
-							console.pause();
 						}
-						else
-						{
-							// File is already in the user's DL queue
-							printf(bbs.text(bbs.text.FileAlreadyInQueue), fileMetadata.name);
-							console.pause();
-						}
+						console.pause();
 					}
 					else
 					{
@@ -7739,8 +6653,12 @@ function getAvatarArray(pUsername)
 // Return value: The sanitized string
 function stripBadCharsFromStr(pStr, pRemoveTrailingWhitespace)
 {
+	// Convert ANSI color codes to Synchronet attribute codes, and remove any other ANSI codes
+	var str = pStr;
+	if (str.indexOf("\x1b") > -1)
+		str = ANSIAttrsToSyncAttrs(str).replace(/\x1b\[[0-9;?=]*[A-Za-z]/g, "");
 	// Remove control characters except for CR (0xD) and LF (0xA)
-	var str = pStr.replace(/[\x02-\x09\x0B\x0C\x0E-\x1F]/g, "");
+	str = str.replace(/[\x02-\x09\x0B\x0C\x0E-\x1F]/g, "");
 	// Normalize line endings.  Some FILE_ID.DIZ and archive text uses CR without LF
 	// (e.g. CR CR LF).  Bare CR moves the terminal cursor to column 0 without
 	// advancing the row, which corrupts the file list when extended descriptions
@@ -7794,10 +6712,4 @@ function loadTextFileIntoArray(pFilename, pMaxNumLines, pMaxLineLen)
 		inFile.close();
 	}
 	return fileLines;
-}
-
-function escapeRegExp(string)
-{
-	// $& means the whole matched string
-	return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
