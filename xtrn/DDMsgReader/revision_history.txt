@@ -5,6 +5,10 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.98h    2027-01-01   Fix for issue #1633: The ( key (go to the previous message
+                      in the thread) now goes to the previous message in the
+                      thread. It was going to the first message in the
+                      sub-board (fix authored by Claude)
 1.98g    2027-01-01   Fix: UTF-8 messages containing QWK line terminators
                       (from systems that export them that way) were shown as
                       one long block of text. Their line breaks are now
