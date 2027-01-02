@@ -78,6 +78,9 @@
 
 #define SMB_ALL_REFS        0           /* Free all references to data		*/
 
+#define SMB_MIN_RETRY_DELAY 1           /* Limits of smb_t.retry_delay, when used (milliseconds) */
+#define SMB_MAX_RETRY_DELAY 1000
+
 /* smb_getmsgtxt() mode flags		*/
 #define GETMSGTXT_TAILS         (1 << 0)  /* Incude message tail(s)			*/
 #define GETMSGTXT_NO_BODY       (1 << 1)  /* Exclude message body				*/
@@ -109,6 +112,7 @@ SMBEXPORT int       smb_ver(void);
 SMBEXPORT char*     smb_lib_ver(void);
 SMBEXPORT int       smb_open(smb_t*);
 SMBEXPORT int       smb_open_index(smb_t*);
+SMBEXPORT void      smb_retry_wait(smb_t*, int count);
 SMBEXPORT void      smb_close(smb_t*);
 SMBEXPORT int       smb_initsmbhdr(smb_t*);
 SMBEXPORT int       smb_create(smb_t*);

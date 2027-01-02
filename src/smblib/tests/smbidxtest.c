@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "smblib.h"
+#include "genwrap.h"	/* xp_timer() */
 #include "CuTest.h"
 
 #define TEST_SMB_PATH   "smbidxtest"
@@ -294,6 +295,48 @@ static void Test_PutMsgIdxSeesIndexChangedByAnotherHandle(CuTest* tc)
 	smb_close(&smb);
 }
 
+/* smb_open_index() sets the same retry defaults as smb_open(), but keeps the caller's values */
+static void Test_OpenIndexSetsRetryDefaults(CuTest* tc)
+{
+	smb_t smb = create_test_smb(tc, 1);
+	smb_close(&smb);
+
+	memset(&smb, 0, sizeof(smb));
+	SAFECOPY(smb.file, TEST_SMB_PATH);
+	CuAssertIntEquals(tc, SMB_SUCCESS, smb_open_index(&smb));
+	CuAssertIntEquals(tc, 10, smb.retry_time);
+	CuAssertIntEquals(tc, 100, smb.retry_delay);
+	smb_close(&smb);
+
+	smb.retry_time = 3;
+	smb.retry_delay = 20;
+	CuAssertIntEquals(tc, SMB_SUCCESS, smb_open_index(&smb));
+	CuAssertIntEquals(tc, 3, smb.retry_time);
+	CuAssertIntEquals(tc, 20, smb.retry_delay);
+	smb_close(&smb);
+}
+
+/* A wait between retries always sleeps, but not for long, whatever the retry_delay value */
+static void Test_RetryWaitIsLimited(CuTest* tc)
+{
+	smb_t  smb;
+	double start;
+	double elapsed;
+
+	memset(&smb, 0, sizeof(smb));
+	start = xp_timer();
+	for (int i = 1; i <= 50; i++)
+		smb_retry_wait(&smb, 1);
+	elapsed = xp_timer() - start;
+	CuAssertTrue(tc, elapsed >= 0.045);
+
+	smb.retry_delay = UINT32_MAX; /* e.g. set to -1 by a script */
+	start = xp_timer();
+	smb_retry_wait(&smb, 1);
+	elapsed = xp_timer() - start;
+	CuAssertTrue(tc, elapsed < 2.0);
+}
+
 CuSuite* SmbIdxTestSuite(void)
 {
 	CuSuite* suite = CuSuiteNew();
@@ -306,6 +349,8 @@ CuSuite* SmbIdxTestSuite(void)
 	SUITE_ADD_TEST(suite, Test_ShortIndexByTwo);
 	SUITE_ADD_TEST(suite, Test_LongIndexByOne);
 	SUITE_ADD_TEST(suite, Test_LargeCorruptionFails);
+	SUITE_ADD_TEST(suite, Test_OpenIndexSetsRetryDefaults);
+	SUITE_ADD_TEST(suite, Test_RetryWaitIsLimited);
 	return suite;
 }
 

@@ -93,7 +93,7 @@ size_t smb_fread(smb_t* smb, void* buf, size_t bytes, FILE* fp)
 		if (time(NULL) - start >= (time_t)smb->retry_time)
 			break;
 		++count;
-		FILE_RETRY_DELAY(count, smb->retry_delay);
+		smb_retry_wait(smb, count);
 	}
 	return ret;
 }
@@ -163,7 +163,7 @@ int smb_open_fp(smb_t* smb, FILE** fp, int share)
 			return SMB_ERR_TIMEOUT;
 		}
 		++count;
-		FILE_RETRY_DELAY(count, smb->retry_delay);
+		smb_retry_wait(smb, count);
 	}
 	if ((*fp = fdopen(file, "r+b")) == NULL) {
 		safe_snprintf(smb->last_error, sizeof(smb->last_error)

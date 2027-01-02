@@ -54,6 +54,46 @@ char* smb_lib_ver(void)
 }
 
 /****************************************************************************/
+/* Set default file open/lock retry values, if uninitialized				*/
+/****************************************************************************/
+static void set_retry_defaults(smb_t* smb)
+{
+	if (!smb->retry_time)
+		smb->retry_time = 10;   /* seconds */
+	if (!smb->retry_delay
+	    || smb->retry_delay > (smb->retry_time * 100))  /* at least ten retries */
+		smb->retry_delay = 100; /* milliseconds */
+}
+
+/****************************************************************************/
+/* Returns smb->retry_delay, limited to a sane range						*/
+/****************************************************************************/
+static uint32_t retry_delay(const smb_t* smb)
+{
+	if (smb->retry_delay < SMB_MIN_RETRY_DELAY)
+		return SMB_MIN_RETRY_DELAY;
+	if (smb->retry_delay > SMB_MAX_RETRY_DELAY)
+		return SMB_MAX_RETRY_DELAY;
+	return smb->retry_delay;
+}
+
+/****************************************************************************/
+/* Sleep before retry number 'count' of a failed file open, lock or read.	*/
+/* Always sleeps (at least 1 millisecond), whatever smb->retry_delay is.	*/
+/****************************************************************************/
+void smb_retry_wait(smb_t* smb, int count)
+{
+	uint32_t delay = retry_delay(smb);
+	uint32_t msec;
+
+	/* Same back-off as FILE_RETRY_DELAY(), which may not sleep at all */
+	msec = ((count / 10) * (delay / 2)) + xp_random(delay + 1);
+	if (msec < SMB_MIN_RETRY_DELAY)
+		msec = SMB_MIN_RETRY_DELAY;
+	SLEEP(msec);
+}
+
+/****************************************************************************/
 /* Open a message base of name 'smb->file'                                  */
 /* Opens files for READing messages or updating message indices only        */
 /****************************************************************************/
@@ -64,12 +104,7 @@ int smb_open(smb_t* smb)
 	time_t   start = 0;
 	smbhdr_t hdr;
 
-	/* Set default values, if uninitialized */
-	if (!smb->retry_time)
-		smb->retry_time = 10;   /* seconds */
-	if (!smb->retry_delay
-	    || smb->retry_delay > (smb->retry_time * 100))  /* at least ten retries */
-		smb->retry_delay = 100; /* milliseconds */
+	set_retry_defaults(smb);
 	smb->shd_fp = smb->sdt_fp = smb->sid_fp = NULL;
 	smb->sha_fp = smb->sda_fp = smb->hash_fp = NULL;
 	smb->last_error[0] = 0;
@@ -84,7 +119,7 @@ int smb_open(smb_t* smb)
 		if (time(NULL) - start >= (time_t)smb->retry_time)
 			return SMB_ERR_TIMEOUT;
 		++count;
-		FILE_RETRY_DELAY(count, smb->retry_delay);
+		smb_retry_wait(smb, count);
 	}
 
 	if ((i = smb_open_fp(smb, &smb->shd_fp, SH_DENYNO)) != SMB_SUCCESS)
@@ -143,8 +178,12 @@ int smb_open(smb_t* smb)
 	return SMB_SUCCESS;
 }
 
+/****************************************************************************/
+/* Open only the index file, e.g. without first calling smb_open()			*/
+/****************************************************************************/
 int smb_open_index(smb_t* smb)
 {
+	set_retry_defaults(smb);
 	return smb_open_fp(smb, &smb->sid_fp, SH_DENYNO);
 }
 
@@ -201,11 +240,11 @@ int smb_lock(smb_t* smb)
 			return SMB_ERR_LOCK;
 		}
 		++count;
-		FILE_RETRY_DELAY(count, smb->retry_delay);
+		smb_retry_wait(smb, count);
 	}
 	close(file);
 
-	SLEEP(smb->retry_delay);
+	SLEEP(retry_delay(smb));
 	if (access(path, 0) != 0) {
 		safe_snprintf(smb->last_error, sizeof smb->last_error
 			, "%s %s was unexpectedly removed after creation", __FUNCTION__, path);
@@ -275,7 +314,7 @@ int smb_trunchdr(smb_t* smb)
 			return SMB_ERR_TIMEOUT;
 		}
 		++count;
-		FILE_RETRY_DELAY(count, smb->retry_delay);
+		smb_retry_wait(smb, count);
 	}
 	return SMB_SUCCESS;
 }
@@ -313,7 +352,7 @@ int smb_locksmbhdr(smb_t* smb)
 		if (time(NULL) - start >= (time_t)smb->retry_time)
 			break;
 		++count;
-		FILE_RETRY_DELAY(count, smb->retry_delay);
+		smb_retry_wait(smb, count);
 	}
 	safe_snprintf(smb->last_error, sizeof(smb->last_error), "%s timeout locking message base after %d seconds"
 	              , __FUNCTION__, (int)(time(NULL) - start));
@@ -439,7 +478,7 @@ int smb_lockmsghdr(smb_t* smb, smbmsg_t* msg)
 		++count;
 		/* In case we've already locked it */
 		if (unlock(fileno(smb->shd_fp), msg->idx.offset, sizeof(msghdr_t)) != 0) {
-			FILE_RETRY_DELAY(count, smb->retry_delay);
+			smb_retry_wait(smb, count);
 		}
 	}
 	safe_snprintf(smb->last_error, sizeof(smb->last_error), "%s timeout locking header", __FUNCTION__);
@@ -1649,7 +1688,7 @@ int smb_addcrc(smb_t* smb, uint32_t crc)
 			return SMB_ERR_TIMEOUT;
 		}
 		++count;
-		FILE_RETRY_DELAY(count, smb->retry_delay);
+		smb_retry_wait(smb, count);
 	}
 
 	length = filelength(file);
