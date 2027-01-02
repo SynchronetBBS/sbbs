@@ -282,6 +282,12 @@ struct conio_font_data_struct {
 	bool    broken_bar;
 };
 
+/* Raster pixels use bit 24 for visible glyph coverage in each blink state.
+ * Raw pixel copies preserve it. Use only the colour bits for colour operations.
+ * The flags in vmem_cell below have a separate meaning. */
+#define CIOLIB_PIXEL_FOREGROUND 0x01000000u
+#define CIOLIB_PIXEL_COLOR_MASK 0x80ffffffu
+
 struct ciolib_pixels {
 	uint32_t	*pixels;
 	uint32_t	*pixelsb;

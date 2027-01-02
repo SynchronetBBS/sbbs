@@ -637,10 +637,19 @@ struct blockstate {
 	bool expand;
 };
 
+/* Discard cell attributes (notably Prestel double height in bit 24).
+ * The graphics flag on background pixels is part of existing DECRQCRA checksums. */
+static inline uint32_t
+background_pixel(uint32_t bg)
+{
+	return bg & (CIOLIB_PIXEL_COLOR_MASK | CIOLIB_BG_PIXEL_GRAPHICS);
+}
+
 static bool
 can_cheat(struct blockstate *bs, struct vmem_cell *vc)
 {
-	return vc->bg == bs->cheat_colour && (vc->ch == ' ') && (vc->font < CONIO_FIRST_FREE_FONT) && !(vc->bg & CIOLIB_BG_PRESTEL);
+	return vc->bg == bs->cheat_colour && vc->ch == ' ' && !vc->hyperlink_id
+	    && vc->font < CONIO_FIRST_FREE_FONT && !(vc->bg & CIOLIB_BG_PRESTEL);
 }
 
 static void
@@ -817,6 +826,10 @@ calc_charstate(struct blockstate *bs, struct vmem_cell *vc, struct charstate *cs
 			}
 		}
 	}
+	// Tag the glyph before selecting the colour for each blink state.
+	// A visible glyph can have the same colour as its background.
+	cs->bg = background_pixel(cs->bg);
+	fg = (fg & CIOLIB_PIXEL_COLOR_MASK) | CIOLIB_PIXEL_FOREGROUND;
 	cs->afc = draw_fg ? fg : cs->bg;
 	cs->bfc = not_hidden ? fg : cs->bg;
 }
@@ -968,6 +981,7 @@ bitmap_draw_vmem_locked(int sx, int sy, int ex, int ey, struct vmem_cell *fill, 
 		}
 	}
 	if (cheat) {
+		bs.cheat_colour = background_pixel(bs.cheat_colour);
 		const unsigned ylim = vheight * vstat.charheight;
 		const unsigned xlim = vwidth * vstat.charwidth;
 		const int opo = bs.pixeloffset;
@@ -1325,7 +1339,7 @@ check_blink_locked(void)
 	struct vmem_cell *vc = vstat.vmem->vmem;
 	size_t cells = vstat.rows * vstat.cols;
 	for (int cell = 0; cell < cells; cell++) {
-		if ((vc->legacy_attr & 0x80) && vc->bg != vc->fg) {
+		if (vc->legacy_attr & 0x80) {
 			have_blink = true;
 			return;
 		}
@@ -1965,7 +1979,7 @@ int bitmap_movetext_clear(int x, int y, int ex, int ey, int tox, int toy, struct
 		if (fill) {
 			pixel_clear_sy = orig_ey - scroll_shift + 1;
 			pixel_clear_rows = scroll_shift;
-			pixel_clear_color = fill->bg;
+			pixel_clear_color = background_pixel(fill->bg);
 		}
 
 		vstat.vmem->top_row += scroll_shift;

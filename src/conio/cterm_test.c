@@ -216,10 +216,10 @@ pixels_have_fg(int px1, int py1, int px2, int py2)
 		return 0;
 	int w = px2 - px1 + 1;
 	int h = py2 - py1 + 1;
-	uint32_t first = pix->pixels[0];
+	uint32_t first = pix->pixels[0] & CIOLIB_PIXEL_COLOR_MASK;
 	int found_diff = 0;
 	for (int i = 0; i < w * h; i++) {
-		if (pix->pixels[i] != first) {
+		if ((pix->pixels[i] & CIOLIB_PIXEL_COLOR_MASK) != first) {
 			found_diff = 1;
 			break;
 		}
@@ -2115,6 +2115,20 @@ static int test_ansi_decrqcra(void)
 		    (int)response_len, response_buf);
 		return 0;
 	}
+	/* A black-on-black glyph and a space differ only in coverage. */
+	ct_puts("\033[30;40mA ");
+	response_clear();
+	ct_puts("\033[1;1;1;2;1;2*y");
+	char glyph[32];
+	if (response_len == 0 || response_len >= sizeof(glyph))
+		return 0;
+	memcpy(glyph, response_buf, response_len + 1);
+	response_clear();
+	ct_puts("\033[1;1;1;3;1;3*y");
+	if (strcmp(glyph, response_buf) != 0) {
+		fprintf(result_fp, "    foreground coverage changed the checksum\n");
+		return 0;
+	}
 	return 1;
 }
 
@@ -3188,6 +3202,132 @@ static int test_pixel_char_rendering(void)
 		return 0;
 	}
 	return 1;
+}
+
+static int test_pixel_foreground(void)
+{
+	setup_ansi();
+	setvideoflags(getvideoflags() & ~CIOLIB_VIDEO_NOBLINK);
+	ct_puts("A\033[5;30;40mA");
+	struct vmem_cell cells[2];
+	ct_gettext(1, 1, 2, 1, cells);
+	struct ciolib_pixels *pix = getpixels(0, 0, 15, 15, true);
+	if (!pix)
+		return -1;
+
+	/* Use the first A's colours to locate the second A's invisible strokes. */
+	int strokes = 0;
+	for (int y = 0; y < 16; y++) {
+		for (int x = 0; x < 8; x++) {
+			int i = y * 16 + x;
+			bool ink = (pix->pixels[i] & CIOLIB_PIXEL_COLOR_MASK) == cells[0].fg;
+			uint32_t tag = ink ? CIOLIB_PIXEL_FOREGROUND : 0;
+			uint32_t expected = ink ? cells[0].fg | tag : cells[0].bg;
+			if (pix->pixels[i] != expected || pix->pixelsb[i] != expected
+			    || pix->pixels[i + 8] != cells[1].bg
+			    || pix->pixelsb[i + 8] != (cells[1].bg | tag)) {
+				fprintf(result_fp, "    wrong foreground bit at %d,%d\n", x, y);
+				freepixels(pix);
+				return 0;
+			}
+			strokes += ink;
+		}
+	}
+	freepixels(pix);
+	return strokes > 0 && strokes < 8 * 16;
+}
+
+static int test_pixel_foreground_copy(void)
+{
+	setup_ansi();
+	setvideoflags(getvideoflags() & ~CIOLIB_VIDEO_NOBLINK);
+	ct_puts("\033[5;30;40m\xdb");  /* blinking black-on-black full block */
+	struct ciolib_pixels *copy = getpixels(0, 0, 1, 0, true);
+	if (!copy)
+		return -1;
+	uint32_t bg = copy->pixels[0];
+	uint32_t fg = bg | CIOLIB_PIXEL_FOREGROUND;
+	int ok = setpixels(8, 0, 9, 0, 0, 0, 0, 0, copy, NULL);
+	freepixels(copy);
+
+	/* Overwrite only the first pixel with a same-colour graphic. */
+	uint32_t colours[] = {bg, bg};
+	struct ciolib_pixels src = {colours, NULL, 2, 1};
+	uint8_t bits = 0x80;
+	struct ciolib_mask mask = {&bits, 2, 1};
+	if (!ok || !setpixels(8, 0, 9, 0, 0, 0, 0, 0, &src, &mask))
+		return 0;
+	copy = getpixels(8, 0, 9, 0, false);
+	if (!copy)
+		return -1;
+	ok = copy->pixels[0] == bg && copy->pixelsb[0] == bg
+	    && copy->pixels[1] == bg && copy->pixelsb[1] == fg;
+	freepixels(copy);
+	if (!ok)
+		return 0;
+
+	/* Writing a space must clear the remaining foreground bit. */
+	ct_puts(" ");
+	copy = getpixels(8, 0, 9, 0, false);
+	if (!copy)
+		return -1;
+	ok = copy->pixels[1] == bg && copy->pixelsb[1] == bg;
+	freepixels(copy);
+	return ok;
+}
+
+static int test_pixel_foreground_scroll(void)
+{
+	setup_ansi();
+	/* A linked space has an underline even on an otherwise blank screen. */
+	ct_puts("\033[25;1H\033]8;;https://example.com\033\\ \033]8;;\033\\");
+	struct ciolib_pixels *pix = getpixels(0, 399, 0, 399, true);
+	if (!pix)
+		return -1;
+	uint32_t underline = pix->pixels[0];
+	freepixels(pix);
+	if (!(underline & CIOLIB_PIXEL_FOREGROUND))
+		return 0;
+
+	ct_puts("\033[1S");
+	pix = getpixels(0, 383, 0, 399, false);
+	if (!pix)
+		return -1;
+	int ok = pix->pixels[0] == underline && pix->pixelsb[0] == underline
+	    && !((pix->pixels[16] | pix->pixelsb[16]) & CIOLIB_PIXEL_FOREGROUND);
+	freepixels(pix);
+	return ok;
+}
+
+static int test_pixel_foreground_prestel(void)
+{
+	setup_cterm(PRESTEL_40X25, CTERM_EMULATION_PRESTEL);
+	ct_puts("\033MA\033XA");  /* double height, visible A, conceal, hidden A */
+	struct vmem_cell cell;
+	ct_gettext(2, 1, 2, 1, &cell);
+	if (!(cell.bg & CIOLIB_BG_DOUBLE_HEIGHT))
+		return 0;
+	struct ciolib_pixels *pix = getpixels(12, 0, 47, 19, true);
+	if (!pix)
+		return -1;
+	uint32_t bg = cell.bg & CIOLIB_PIXEL_COLOR_MASK;
+	uint32_t fg = (cell.fg & CIOLIB_PIXEL_COLOR_MASK) | CIOLIB_PIXEL_FOREGROUND;
+	int strokes = 0;
+	for (int y = 0; y < 20; y++) {
+		for (int x = 0; x < 12; x++) {
+			int i = y * 36 + x;
+			if ((pix->pixels[i] != bg && pix->pixels[i] != fg)
+			    || pix->pixelsb[i] != pix->pixels[i]
+			    || pix->pixels[i + 24] != bg || pix->pixelsb[i + 24] != bg) {
+				fprintf(result_fp, "    wrong Prestel pixel at %d,%d\n", x, y);
+				freepixels(pix);
+				return 0;
+			}
+			strokes += pix->pixels[i] == fg;
+		}
+	}
+	freepixels(pix);
+	return strokes > 0 && strokes < 12 * 20;
 }
 
 static int test_pixel_blank_cell(void)
@@ -6559,6 +6699,10 @@ static struct test_entry tests[] = {
 	{"REG_resp_order",    test_response_ordering_direct},
 	/* Stage 3: Pixel-level tests */
 	{"PIX_char_render",   test_pixel_char_rendering},
+	{"PIX_foreground",    test_pixel_foreground},
+	{"PIX_foreground_copy", test_pixel_foreground_copy},
+	{"PIX_foreground_scroll", test_pixel_foreground_scroll},
+	{"PIX_foreground_prestel", test_pixel_foreground_prestel},
 	{"PIX_blank_cell",    test_pixel_blank_cell},
 	{"PIX_color_change",  test_pixel_color_change},
 	{"PIX_bg_change",     test_pixel_bg_change},

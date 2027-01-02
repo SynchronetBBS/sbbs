@@ -609,6 +609,11 @@ cterm_handle_deccksr(struct cterminal *cterm, int *speed)	/* CSI Pid;1;Pt;Pl;Pb;
 		        (p_right + cterm->x - 1) * vparams[vmode].charwidth - 1,
 		        (p_bottom + cterm->y - 1) * vparams[vmode].charheight - 1,
 		        true)) != NULL) {
+			/* Keep the pre-coverage checksum of both blink buffers. */
+			for (size_t i = 0; i < (size_t)pix->width * pix->height; i++) {
+				pix->pixels[i] &= ~CIOLIB_PIXEL_FOREGROUND;
+				pix->pixelsb[i] &= ~CIOLIB_PIXEL_FOREGROUND;
+			}
 			crc = crc16((void *)pix->pixels,
 			    sizeof(pix->pixels[0]) * pix->width * pix->height);
 			crc = icrc16(crc, (void *)pix->pixelsb,
