@@ -532,6 +532,24 @@ check("buttons: Enter chooses it", buttons({ keys: ["\t", "\r"] }).newuser, 1);
 check("buttons: Enter chooses the default item", buttons({ keys: ["\r"], names: ["Good"] }).logins, ["Good"]);
 check("buttons: no keys to move, no lightbar", [buttons({ keys: ["\t", "\r"], names: ["Good"], options: { lightbar: false } }).logins, r.sent.indexOf("|R") < 0], [["Good"], true]);
 buttons({});
+// A style's flags (but those of them all: 3330) and bevel, and if the marked button's
+// outline is clear of the groove
+function style(options)
+{
+	buttons({ options: options || {} });
+	var def = r.sent.match(/\|1B.{6}(.{4})(..)(..)/);
+	var outline = r.sent.match(/\|R(..)/)[1];
+	return [parseInt(def[1], 36) - 3330, parseInt(def[2], 36), parseInt(def[3], 36), parseInt(outline, 36) - parseInt("3C", 36)];
+}
+check("button_style: default", style(), [32768, 0, 0, 4]);
+check("button_style: sunken", style({ button_style: "Sunken", button_attr: "HY1" }), [32768, 0, 14, 4]);
+check("button_style: raised", style({ button_style: "raised" }), [512 | 16, 2, 0, 4]);
+check("button_style: thick", style({ button_style: "thick", button_attr: "HW1" }), [512 | 32, 4, 15, 4]);
+check("button_style: chisel", style({ button_style: "chisel", button_attr: "HY1" }), [512 | 16 | 8 | 32, 1, 14, 5]);
+check("button_style: stock", style({ button_style: "stock", button_attr: "HY1" }), [32768 | 512 | 16 | 32, 1, 14, 4]);
+check("button_style: flat", style({ button_style: "flat", button_attr: "HW4" }), [0, 0, 15, 4]);
+check("button_style: invalid", style({ button_style: "toString" }), [32768, 0, 0, 4]);
+buttons({});
 check("buttons: each command in the first column", r.sent.replace(/!\|[^\r]*\r\n/g, ""), "");
 buttons({ keys: ["e"], names: ["Good"] });
 check("buttons: form", [r.buttons, r.logins, r.passwords, r.boxes], [menu_buttons.concat(form_buttons), ["Good"], ["PW"], 0]);

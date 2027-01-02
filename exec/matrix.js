@@ -66,8 +66,9 @@ function load_options()
 		hints: true,
 		hint_row: 0,
 		buttons: false,
-		button_attr: "HW7",
-		button_key_attr: "HY",
+		button_style: "sunken",
+		button_attr: "K7",
+		button_key_attr: "R",
 		panel_attr: "K7",
 		panel_error_attr: "HW1",
 		palette: "",
@@ -212,20 +213,46 @@ function edge_colors(surface)
 	return { bright: surface | 8, dark: surface == 7 ? 8 : 0 };
 }
 
+// The "button_style" option's flags and the width of its bevel
+var button_styles = {
+	sunken: { flags: ["SUNKEN"], bevel: 0 },
+	raised: { flags: ["BEVEL", "RECESSED"], bevel: 2 },
+	thick: { flags: ["BEVEL"], bevel: 4 },
+	chisel: { flags: ["BEVEL", "RECESSED", "CHISEL_EFFECT"], bevel: 1 },
+	stock: { flags: ["BEVEL", "RECESSED", "SUNKEN"], bevel: 1 },	// as the stock menus' (e.g. main.rip)
+	flat: { flags: [], bevel: 0 }
+};
+
+function button_style()
+{
+	var name = String(options.button_style).toLowerCase();
+
+	if(!button_styles.hasOwnProperty(name)) {
+		log(LOG_WARNING, "matrix: invalid button_style: " + options.button_style);
+		name = options.button_style = "sunken";
+	}
+	return button_styles[name];
+}
+
 // The commands for buttons of a size, each with a label, the key that it's for
 // (to underline, if there is one) and what it sends
 function button_commands(list, width, height)
 {
-	var flags = rip_lib.RIP_BTN_STYLE_INVERTABLE | rip_lib.RIP_BTN_STYLE_BEVEL | rip_lib.RIP_BTN_STYLE_PLAIN
-		| rip_lib.RIP_BTN_STYLE_UNDERLINE_HOTKEY | rip_lib.RIP_BTN_STYLE_DROPSHADOW_LBL | rip_lib.RIP_BTN_STYLE_RECESSED
-		| (options.mouse === false ? 0 : rip_lib.RIP_BTN_STYLE_MOUSE);
+	var style = button_style();
 	var attr = attr_number(options.button_attr);
 	var surface = (attr >> 4) & 7;
-	var edge = edge_colors(surface);
+	var flags = style.flags.reduce(function(flags, name) {
+		return flags | rip_lib["RIP_BTN_STYLE_" + name];
+	}, rip_lib.RIP_BTN_STYLE_INVERTABLE | rip_lib.RIP_BTN_STYLE_PLAIN | rip_lib.RIP_BTN_STYLE_UNDERLINE_HOTKEY
+		| (options.mouse === false ? 0 : rip_lib.RIP_BTN_STYLE_MOUSE));
+
+	// (a black label's shadow would only blur it)
+	if(style.bevel && (attr & 15))
+		flags |= rip_lib.RIP_BTN_STYLE_DROPSHADOW_LBL;
 
 	return [rip_lib.RIPFontStyleNumeric(rip_lib.RIP_FONT_DEFAULT, 0, 1, 0)
-		+ rip_lib.RIPButtonStyleNumeric(width, height, /* centered: */2, flags, /* bevel: */2, attr & 15
-			, edge.dark, edge.bright, edge.dark, surface, 0, 0, attr_number(options.button_key_attr) & 15, surface, 0)
+		+ rip_lib.RIPButtonStyleNumeric(width, height, /* centered: */2, flags, style.bevel, attr & 15
+			, /* shadow: */0, /* bright edge: */15, /* dark edge: */8, surface, 0, 0, attr_number(options.button_key_attr) & 15, surface, 0)
 	].concat(list.map(function(button) {
 		return rip_lib.RIPButtonNumeric(button.x, button.y, button.x + width - 1, button.y + height - 1
 			, button.key ? ascii(button.key) : 0, 0, 0, ["", rip_text(button.text)], button.send);
@@ -320,12 +347,13 @@ function select_button(index)
 {
 	var grid = menu_box.grid;
 	var commands = [];
+	var inset = button_style().flags.indexOf("CHISEL_EFFECT") < 0 ? 4 : 5;	// (inside of the groove)
 
 	function outline(index, color) {
-		var x = menu_box.left + (index % grid.columns) * (grid.width + 16) + 4;
+		var x = menu_box.left + (index % grid.columns) * (grid.width + 16) + inset;
 		var y = menu_box.top + Math.floor(index / grid.columns) * (grid.height + grid.gap) + 4;
 		commands.push(rip_lib.RIPLineStyleNumeric(0, 0, 1) + rip_lib.RIPColorNumeric(color)
-			+ rip_lib.RIPRectangleNumeric(x, y, x + grid.width - 9, y + grid.height - 9));
+			+ rip_lib.RIPRectangleNumeric(x, y, x + grid.width - 1 - 2 * inset, y + grid.height - 9));
 	}
 	if(options.lightbar !== false) {
 		if(menu_box.current >= 0 && index != menu_box.current)

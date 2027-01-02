@@ -2085,7 +2085,8 @@
   supported, or a `.bin`, `.ans` or `.msg` file) can be displayed behind it
   and the login box. Any option can differ for some callers, in a section named
   for an ARS (e.g. `[RIP]`), and RIP terminals can be set to 25 or 43 rows of
-  text (`text_rows`) and have buttons to click (`buttons`). The menu and
+  text (`text_rows`) and have buttons to click (`buttons`), in a choice of
+  styles (`button_style`). The menu and
   login box can be placed in any corner (`align`, `row`, `margin`), within
   the first 80 columns of a wider screen (`cols80`), with the items' text at
   the left, center or right of the box (`item_align`), their hints on a row
