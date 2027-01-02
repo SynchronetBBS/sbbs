@@ -675,6 +675,17 @@ function show_header(height)
 		console.gotoxy(1, row);
 }
 
+// How many of the "cols80" option's columns are to the right of an image, where
+// its pixels make fewer columns (Windows Terminal: 64 of a 640 pixel image)
+function columns_beside_image()
+{
+	var image = options.cols80 === true && get_background(placing_form ? form_background() : options.background).sixel;
+	var columns = image ? Math.floor(sixel_size(image).width / get_font_size().width) : 0;
+
+	// (0 or not finite when a size is unknown)
+	return columns >= 40 && columns < screen_width() ? screen_width() - columns : 0;
+}
+
 // The columns to keep clear at the left and right ("margin" option, as the
 // @MARGIN@ code has them) and how many are left: all, on a narrow screen
 function area()
@@ -682,9 +693,11 @@ function area()
 	var margin = placement("margin").split(",");
 	var left = parseInt(margin[0], 10) || 0;
 	var right = margin.length > 1 ? parseInt(margin[1], 10) || 0 : left;
+	var beside = columns_beside_image();
 
-	if(left < 0 || right < 0 || screen_width() - left - right < 40)
+	if(left < 0 || right < 0 || screen_width() - beside - left - right < 40)
 		left = right = 0;
+	right += beside;
 	return { left: left, right: right, width: screen_width() - left - right };
 }
 

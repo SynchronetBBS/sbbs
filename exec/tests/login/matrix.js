@@ -478,6 +478,8 @@ function font(height, rows, opts, names)
 	opts.rows = rows;
 	if (height)
 		opts.font_reply = opts.cterm_version ? "\x1b[=3;" + height + ";8n" : "\x1b[6;" + height + ";8t";
+	if (opts.font_reply_as)
+		opts.font_reply = opts.font_reply_as;
 	opts.keys = opts.keys || [];
 	opts.can_move = true;
 	opts.files = {};
@@ -584,6 +586,22 @@ check("wide screen: picture centered, hint at the right", wide({ align: "right",
 check("cols80: all as on 80 columns", wide({ align: "right", margin: "0,2", cols80: true }), [1, narrow[1], true]);
 check("cols80: centered", wide({ cols80: true })[1], wide({}, 80)[1]);
 check("cols80: a narrower screen", wide({ cols80: true }, 60)[1], wide({}, 60)[1]);
+// An image that covers fewer than 80 columns, as in Windows Terminal (640 pixels, at 10 each)
+function beside(reply, options, name)
+{
+	options.background = "bg";
+	options.cols80 = true;
+	font(20, 76, { columns: 274, cterm_version: 0, font_reply_as: reply, options: options }, [name || "/text/menu/bg.sixel"]);
+	return (r.text.match(/@MARGIN:[0-9,]+@/) || [""])[0];
+}
+check("cols80: image of 64 columns", beside("\x1b[6;20;10t", { align: "right", margin: "0,2", hint_row: 23 }), "@MARGIN:0,18@");
+check("cols80: image of 64 columns, hint", r.moves.filter(function (move) { return move[1] == 19; })[0], [24, 19]);
+check("cols80: image of 64 columns, centered", beside("\x1b[6;20;10t", {}), "@MARGIN:0,16@");
+check("cols80: image of 64 columns, margin too wide for it", beside("\x1b[6;20;10t", { margin: "30,0" }), "@MARGIN:0,16@");
+check("cols80: image of 80 columns", beside("\x1b[6;16;8t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
+check("cols80: image of more columns", beside("\x1b[6;12;6t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
+check("cols80: image, unknown font", beside("\x1b[6;0;0t", { align: "right", margin: "0,2" }), "@MARGIN:0,2@");
+check("cols80: not an image", beside("\x1b[6;20;10t", { align: "right", margin: "0,2" }, "/text/menu/bg.bin"), "@MARGIN:0,2@");
 check("align left", /@BLOCK:LEFT@/.test(run({ keys: [], options: { align: "left" } }).text), true);
 check("align default", /@BLOCK/.test(run({ keys: [] }).text), false);
 check("margin", /@MARGIN:30,0@/.test(run({ keys: [], options: { margin: "30,0" } }).text), true);
