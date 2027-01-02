@@ -1,14 +1,12 @@
 /* This is a voting door for Synchronet.  It requires Synchronet 3.17 or higher, since
  * it makes use of the new voting features added to the message bases in Synchronet
- * 3.17.  Also, this requires an ANSI client.
+ * 3.17.  Also, this requires an ANSI client.  If the client supports RIP graphics, a
+ * graphical interface is used instead (see slyvote_rip.js).
  *
  * Author: Eric Oulashin (AKA Nightfox)
  * BBS: Digital Distortion
  * BBS address: digitaldistortionbbs.com (or digdist.synchro.net)
  */
-
-// TODO: Have a messsage group selection so that it doesn't have to display all
-// sub-boards, which can potentially take a long time
 
 "use strict";
 
@@ -49,21 +47,7 @@ if (!console.term_supports(USER_ANSI))
 	exit();
 }
 
-// If the user is not allowed to vote (has the V restriction), show the appropriate
-// error message and that the user can still view poll results.
 load("text.js"); // For text.dat line definitions
-if ((user.security.restrictions & UFLAG_V) == UFLAG_V)
-{
-	console.crlf();
-	console.crlf();
-	// Use the line from text.dat that says the user is not allowed to vote
-	console.print("\x01n" + RemoveCRLFCodes(processBBSTextDatText(bbs.text(R_Voting))) + "\x01n");
-	console.crlf();
-	console.print("\x01cYou can still view poll results.\x01n");
-	console.crlf();
-	console.pause();
-}
-
 if (requireFnExists)
 {
 	require("frame.js", "Frame");
@@ -82,8 +66,24 @@ else
 var gAvatar = load({}, "avatar_lib.js");
 
 // Version information
-var SLYVOTE_VERSION = "1.17";
-var SLYVOTE_DATE = "2026-10-16";
+var SLYVOTE_VERSION = "1.18";
+var SLYVOTE_DATE = "2027-01-01";
+
+// If the user's terminal supports RIP, then use the RIP interface.  Its code is only loaded in that
+// case.  If it can't be loaded, then use the ANSI interface.
+var gUseRIP = false;
+if (console.term_supports(USER_RIP) && file_exists(js.exec_dir + "slyvote_rip.js"))
+{
+	try
+	{
+		load(js.exec_dir + "slyvote_rip.js");
+		gUseRIP = true;
+	}
+	catch (error)
+	{
+		log(LOG_ERR, "SlyVote: Unable to load the RIP interface: " + error);
+	}
+}
 
 // Strings for the various message attributes (used by makeAllAttrStr(),
 // makeMainMsgAttrStr(), makeAuxMsgAttrStr(), and makeNetMsgAttrStr())
@@ -155,17 +155,43 @@ var gReaderKeys = {
 	quit: "Q"
 };
 
+if (gUseRIP)
+	startRIPInterface();
+
+// If the user is not allowed to vote (has the V restriction), show the appropriate
+// error message and that the user can still view poll results.
+if ((user.security.restrictions & UFLAG_V) == UFLAG_V)
+{
+	if (gUseRIP)
+		ripUIShowMessage(ripUIBBSText(R_Voting) + "\nYou can still view poll results.", "info");
+	else
+	{
+		console.crlf();
+		console.crlf();
+		// Use the line from text.dat that says the user is not allowed to vote
+		console.print("\x01n" + RemoveCRLFCodes(processBBSTextDatText(bbs.text(R_Voting))) + "\x01n");
+		console.crlf();
+		console.print("\x01cYou can still view poll results.\x01n");
+		console.crlf();
+		console.pause();
+	}
+}
 
 var gSlyVoteCfg = ReadConfigFile();
 if (gSlyVoteCfg.cfgReadError.length > 0)
 {
 	log(LOG_ERR, "SlyVote: Error reading slyvote.cfg");
 	bbs.log_str("SlyVote: Error reading slyvote.cfg");
-	console.attributes = "N";
-	console.crlf();
-	console.print("\x01h\x01y* Error reading slyvote.cfg\x01n");
-	console.crlf();
-	console.pause();
+	if (gUseRIP)
+		ripUIShowMessage("Error reading slyvote.cfg");
+	else
+	{
+		console.attributes = "N";
+		console.crlf();
+		console.print("\x01h\x01y* Error reading slyvote.cfg\x01n");
+		console.crlf();
+		console.pause();
+	}
 	exit(1);
 }
 // Ensure there are sub-boards configured
@@ -183,11 +209,16 @@ if (Object.keys(gSlyVoteCfg.msgGroups).length > 0)
 }
 if (!subBoardsConfigured)
 {
-	console.attributes = "N";
-	console.crlf();
-	console.print("\x01cThere are no sub-boards configured.\x01n");
-	console.crlf();
-	console.pause();
+	if (gUseRIP)
+		ripUIShowMessage("There are no sub-boards configured.");
+	else
+	{
+		console.attributes = "N";
+		console.crlf();
+		console.print("\x01cThere are no sub-boards configured.\x01n");
+		console.crlf();
+		console.pause();
+	}
 	exit(2);
 }
 
@@ -227,7 +258,8 @@ else
 		if (typeof(chooseSubRetObj.subBoardChoice) === "string" && chooseSubRetObj.subBoardChoice.length > 0 && msg_area.sub.hasOwnProperty(chooseSubRetObj.subBoardChoice))
 		{
 			gSubBoardCode = chooseSubRetObj.subBoardChoice;
-			console.gotoxy(1, chooseSubRetObj.menuPos.y + chooseSubRetObj.menuSize.height + 1);
+			if (!gUseRIP)
+				console.gotoxy(1, chooseSubRetObj.menuPos.y + chooseSubRetObj.menuSize.height + 1);
 		}
 		// Exit if the user pressed ESC rather than choosing an area
 		else
@@ -243,12 +275,23 @@ if (gSubBoardCode != "mail" && !msg_area.sub.hasOwnProperty(gSubBoardCode))
 }
 // Output a "loading..." text, in case it takes a while to count the polls in
 // the current sub-board
-console.attributes = "N";
-console.crlf();
 var subBoardName = msg_area.sub[gSubBoardCode].grp_name + ": " + msg_area.sub[gSubBoardCode].description;
-console.print("\x01gLoading SlyVote (counting polls in \x01c" + subBoardName + "\x01g)...\x01n");
-console.line_counter = 0;
+if (gUseRIP)
+	ripUIOpenNotice("Loading SlyVote (counting polls in\n" + ripUIMsgText(subBoardName) + ")...", "ballot");
+else
+{
+	console.attributes = "N";
+	console.crlf();
+	console.print("\x01gLoading SlyVote (counting polls in \x01c" + subBoardName + "\x01g)...\x01n");
+	console.line_counter = 0;
+}
 var gSubBoardPollCountObj = CountPollsInSubBoard(gSubBoardCode);
+if (gUseRIP)
+{
+	// The main window covers the notice
+	gRIPUI.windows = [];
+	ripUIShowMainWindow();
+}
 
 // Program states
 var MAIN_MENU = 0;
@@ -286,9 +329,16 @@ while (gContinueSlyVote)
 // Before exiting, update the user settings file
 if (!WriteUserSettingsFile(gUserSettings, gUserSettingsFilename))
 {
-	console.print("\x01n\x01y\x01hFailed to update your user settings file!\x01n");
-	mswait(ERROR_PAUSE_WAIT_MS);
+	if (gUseRIP)
+		ripUIShowMessage("Failed to update your user settings file!");
+	else
+	{
+		console.print("\x01n\x01y\x01hFailed to update your user settings file!\x01n");
+		mswait(ERROR_PAUSE_WAIT_MS);
+	}
 }
+if (gUseRIP)
+	leaveRIPScreen();
 
 
 
@@ -310,6 +360,9 @@ if (!WriteUserSettingsFile(gUserSettings, gUserSettingsFilename))
 //               menuSize: The menu size
 function ChooseVotingSubBoard(pMsgGrps)
 {
+	if (gUseRIP)
+		return ChooseVotingSubBoard_RIP(pMsgGrps);
+
 	// Clear the screen & display the SlyVote stylized text
 	console.clear("\x01n");
 	DisplaySlyVoteText();
@@ -450,49 +503,29 @@ function CreateSubBoardMenu(pGrpIdx, pListTopRow, pDrawColRetObj, pMsgGrps)
 	subBoardMenu.AddAdditionalQuitKeys("qQ");
 	subBoardMenu.msgGrp = pMsgGrps[pGrpIdx];
 	subBoardMenu.numSubBoardsInChosenMsgGrp = pMsgGrps[pGrpIdx].length;
-	subBoardMenu.subBoardCode = pMsgGrps[pGrpIdx][i];
 	subBoardMenu.subBoardHasPolls = subBoardHasPolls;
-	subBoardMenu.subBoardPollCounts = {};
-	if (gSlyVoteCfg.useAllAvailableSubBoards)
-	{
-		subBoardMenu.NumItems = function() {
-			return this.numSubBoardsInChosenMsgGrp;
-		};
-		subBoardMenu.GetItem = function(pItemIndex) {
-			var subCode = this.msgGrp[pItemIndex];
-			var pollCount = 0;
-			if (this.subBoardPollCounts.hasOwnProperty(subCode))
-				pollCount = this.subBoardPollCounts[subCode];
-			else
-			{
-				pollCount = this.subBoardHasPolls(subCode);
-				this.subBoardPollCounts[subCode] = pollCount;
-			}
-			var menuItemObj = this.MakeItemWithRetval(-1);
-			var hasPollsChar = (pollCount ? "\x01y\x01h" + CP437_CHECK_MARK + "\x01n" : " ");
-			menuItemObj.text = format("%-" + this.areaNameLen + "s %s", msg_area.sub[subCode].name.substr(0, this.areaNameLen), hasPollsChar);
-			menuItemObj.retval = subCode;
-			return menuItemObj;
-		};
-	}
-	else
-	{
-		areaNameLen = pDrawColRetObj.textLen - 2;
-		if (pMsgGrps[pGrpIdx].length > subBoardMenu.GetNumItemsPerPage())
-			--areaNameLen;
-		for (var i = 0; i < pMsgGrps[pGrpIdx].length; ++i)
+	subBoardMenu.subBoardPollStatuses = {};
+	// Checking whether a sub-board has polls can take a while, so the menu gets its items as they're
+	// displayed.  That way, only the sub-boards that the user sees are checked, and only once.
+	subBoardMenu.NumItems = function() {
+		return this.numSubBoardsInChosenMsgGrp;
+	};
+	subBoardMenu.GetItem = function(pItemIndex) {
+		var subCode = this.msgGrp[pItemIndex];
+		var hasPolls = false;
+		if (this.subBoardPollStatuses.hasOwnProperty(subCode))
+			hasPolls = this.subBoardPollStatuses[subCode];
+		else
 		{
-			var subCode = pMsgGrps[pGrpIdx][i];
-			var hasPollsChar = (subBoardHasPolls(subCode) ? "\x01y\x01h" + CP437_CHECK_MARK + "\x01n" : " ");
-			var itemText = format("%-" + areaNameLen + "s %s", msg_area.sub[subCode].name.substr(0, areaNameLen), hasPollsChar);
-			subBoardMenu.Add(itemText, subCode);
-			if (subCode == gSubBoardCode)
-			{
-				topItemIndex = i;
-				selectedItemIndex = i;
-			}
+			hasPolls = this.subBoardHasPolls(subCode);
+			this.subBoardPollStatuses[subCode] = hasPolls;
 		}
-	}
+		var menuItemObj = this.MakeItemWithRetval(-1);
+		var hasPollsChar = (hasPolls ? "\x01y\x01h" + CP437_CHECK_MARK + "\x01n" : " ");
+		menuItemObj.text = format("%-" + this.areaNameLen + "s %s", msg_area.sub[subCode].name.substr(0, this.areaNameLen), hasPollsChar);
+		menuItemObj.retval = subCode;
+		return menuItemObj;
+	};
 
 	for (var i = 0; i < pMsgGrps[pGrpIdx].length; ++i)
 	{
@@ -505,8 +538,8 @@ function CreateSubBoardMenu(pGrpIdx, pListTopRow, pDrawColRetObj, pMsgGrps)
 	}
 	// If the top item index is on the last page of the menu, then
 	// set the top item index to the first item on the last page.
-	if ((topItemIndex <= subBoardMenu.items.length - 1) && (topItemIndex >= subBoardMenu.GetTopItemIdxOfLastPage()))
-		subBoardMenu.SetTopItemIdxToTopOfLastPage();
+	if ((topItemIndex <= subBoardMenu.NumItems() - 1) && (topItemIndex >= subBoardMenu.GetTopItemIdxOfLastPage()))
+		subBoardMenu.CalcAndSetTopItemIdxToTopOfLastPage();
 	else
 		subBoardMenu.topItemIdx = topItemIndex;
 	subBoardMenu.selectedItemIdx = selectedItemIndex;
@@ -517,6 +550,9 @@ function CreateSubBoardMenu(pGrpIdx, pListTopRow, pDrawColRetObj, pMsgGrps)
 var gMainMenu = null;
 function DoMainMenu()
 {
+	if (gUseRIP)
+		return DoMainMenu_RIP();
+
 	gProgramState = MAIN_MENU;
 	var nextProgramState = MAIN_MENU;
 
@@ -634,6 +670,9 @@ function DoMainMenu()
 //                  to true.  If false, then all polls will be presented in order.
 function ChooseVotePoll(pLetUserChoose)
 {
+	if (gUseRIP)
+		return ChooseVotePoll_RIP(typeof(pLetUserChoose) == "boolean" ? pLetUserChoose : true);
+
 	gProgramState = VOTING_ON_A_POLL;
 	var nextProgramState = VOTING_ON_A_POLL;
 	// Clear the screen between the top & bottom borders
@@ -1173,17 +1212,17 @@ function ReadUserSettingsFile(pFilename, pSlyVoteCfg)
 		userCfgFile.close();
 	}
 
-	// Validate the user's lastSubCode value.  If not using all available sub-boards
-	// and lastSubCode is not in the list of available sub-boards, then set it
-	// to a blank string so that the default initial sub-board will be used.
-	if ((userSettingsObj.lastSubCode.length > 0) && !pSlyVoteCfg.useAllAvailableSubBoards)
+	// Validate the user's lastSubCode value.  If lastSubCode is not in the list of
+	// available sub-boards, then set it to a blank string so that the default
+	// initial sub-board will be used.
+	if (userSettingsObj.lastSubCode.length > 0)
 	{
 		var lastSubCodeLower = userSettingsObj.lastSubCode.toLowerCase();
 		var lastSubCodeIsValid = false;
-		for (var grpIdx = 0; (grpIdx < pSlyVoteCfg.msgGroups.length) && !lastSubCodeIsValid; ++grpIdx)
+		for (var grpIdx in pSlyVoteCfg.msgGroups)
 		{
 			for (var subIdx = 0; (subIdx < pSlyVoteCfg.msgGroups[grpIdx].length) && !lastSubCodeIsValid; ++subIdx)
-				lastSubCodeIsValid = (lastSubCodeLower == pSlyVoteCfg.msgGroups[grpIdx][subIdx]);
+				lastSubCodeIsValid = (lastSubCodeLower == pSlyVoteCfg.msgGroups[grpIdx][subIdx].toLowerCase());
 		}
 
 		if (!lastSubCodeIsValid)
@@ -1337,6 +1376,10 @@ function GetMsgBody(pMsgbase, pMsgHdr, pSubBoardCode, pUser)
 			else if (voteOptDescLen < 27)
 				voteOptDescLen = 27;
 
+			// If the user isn't allowed to see the results, then only the options will be shown
+			var resultsHiddenReason = GetPollResultsHiddenReason(pMsgHdr, pSubBoardCode, pMsgbase);
+			var hiddenOptionFormatStr = "\x01n\x01" + "0\x01c\x01h%2d\x01n\x01" + "0\x01c: \x01w\x01h%s\x01n\x01" + "0";
+
 			// Format strings for outputting the voting option lines
 			var unvotedOptionFormatStr = "\x01n\x01" + "0\x01c\x01h%2d\x01n\x01" + "0\x01c: \x01w\x01h%-" + voteOptDescLen + "s [%-4d %6.2f%]\x01n\x01" + "0";
 			var votedOptionFormatStr = "\x01n\x01" + "0\x01c\x01h%2d\x01n\x01" + 0 + "\x01c: \x01" + "5\x01w\x01h%-" + voteOptDescLen + "s [%-4d %6.2f%]\x01n\x01" + "0";
@@ -1363,26 +1406,36 @@ function GetMsgBody(pMsgbase, pMsgHdr, pSubBoardCode, pUser)
 				{
 					// Figure out the number of votes on this option and the
 					// vote percentage
+					numVotes = 0;
+					votePercentage = 0;
 					if (pMsgHdr.hasOwnProperty("tally"))
 					{
 						if (tallyIdx < pMsgHdr.tally.length)
 						{
 							numVotes = pMsgHdr.tally[tallyIdx];
-							votePercentage = (numVotes / totalNumVotes) * 100;
+							if (totalNumVotes > 0)
+								votePercentage = (numVotes / totalNumVotes) * 100;
 						}
 					}
 					// Append to the message text
-					msgBody += format(numVotes == 0 ? unvotedOptionFormatStr : votedOptionFormatStr,
-					                  optionNum++, pMsgHdr.field_list[fieldI].data.substr(0, voteOptDescLen),
-					                  numVotes, votePercentage);
-					if (numVotes > 0)
-						msgBody += " " + CP437_CHECK_MARK;
+					if (resultsHiddenReason.length > 0)
+						msgBody += format(hiddenOptionFormatStr, optionNum++, pMsgHdr.field_list[fieldI].data.substr(0, voteOptDescLen));
+					else
+					{
+						msgBody += format(numVotes == 0 ? unvotedOptionFormatStr : votedOptionFormatStr,
+						                  optionNum++, pMsgHdr.field_list[fieldI].data.substr(0, voteOptDescLen),
+						                  numVotes, votePercentage);
+						if (numVotes > 0)
+							msgBody += " " + CP437_CHECK_MARK;
+					}
 					msgBody += "\r\n";
 					++tallyIdx;
 				}
 			}
 			if (pollComment.length > 0)
 				msgBody = pollComment + "\r\n" + msgBody;
+			if (resultsHiddenReason.length > 0)
+				msgBody += "\x01n\x01" + "0\r\n\x01c" + resultsHiddenReason + "\x01n\r\n";
 
 			// If the poll is closed, append some text saying it's closed.  Otherwise,
 			// if  voting is allowed in this sub-board and the current logged-in
@@ -1400,8 +1453,7 @@ function GetMsgBody(pMsgbase, pMsgHdr, pSubBoardCode, pUser)
 
 			// If the current logged-in user created this poll, then show the
 			// users who have voted on it so far.
-			var msgFromUpper = pMsgHdr.from.toUpperCase();
-			if ((msgFromUpper == user.name.toUpperCase()) || (msgFromUpper == user.handle.toUpperCase()))
+			if (PollIsFromUser(pMsgHdr))
 			{
 				// Check all the messages in the messagebase after the current one
 				// to find poll response messages
@@ -1421,9 +1473,9 @@ function GetMsgBody(pMsgbase, pMsgHdr, pSubBoardCode, pUser)
 					{
 						if (tmpHdrs[tmpProp] == null)
 							continue;
-						// If this header's thread_back or reply_id matches the poll message
-						// number, then append the 'user voted' string to the message body.
-						if (tmpHdrs[tmpProp].thread_back == pMsgHdr.number || tmpHdrs[tmpProp].reply_id == pMsgHdr.id)
+						// If this is a vote for this poll, then append the 'user voted' string
+						// to the message body.
+						if (IsVoteForPoll(tmpHdrs[tmpProp], pMsgHdr))
 						{
 							var msgWrittenLocalTime = MsgWrittenTimeToLocalBBSTime(tmpHdrs[tmpProp]);
 							var voteDate = strftime("%a %b %d %Y %H:%M:%S", msgWrittenLocalTime);
@@ -1546,6 +1598,9 @@ function GetPollTextAndOpts(pMsgHdr)
 //  pUserVoteBitfield: Optional - A bitfield of votes from choice(s) inputted by the user representing their vote.
 //                   If this is not passed in or is null, etc., then this function will
 //                   prompt the user for their vote with a traditional user interface.
+//                   This can also be a function that lets the user choose, and returns
+//                   the bitfield or null if the user quit.  It's only called if the user
+//                   is able to vote on the poll.
 //  pRemoveNLsFromVoteText: Optional boolean - Whether or not to remove newlines
 //                          (and carriage returns) from the voting text from
 //                          text.dat.  Defaults to false.
@@ -1690,7 +1745,13 @@ function VoteOnPoll(pSubBoardCode, pMsgbase, pMsgHdr, pUser, pUserVoteBitfield, 
 		if (pMsgHdr.hasOwnProperty("field_list"))
 		{
 			var voteResponse = 0;
-			if (typeof(pUserVoteBitfield) != "number")
+			if (typeof(pUserVoteBitfield) == "function")
+			{
+				voteResponse = pUserVoteBitfield();
+				if (voteResponse == null)
+					retObj.userQuit = true;
+			}
+			else if (typeof(pUserVoteBitfield) != "number")
 			{
 				console.clear("\x01n");
 				var selectHdr = processBBSTextDatText(bbs.text(BallotHdr));
@@ -1728,7 +1789,8 @@ function VoteOnPoll(pSubBoardCode, pMsgbase, pMsgHdr, pUser, pUserVoteBitfield, 
 							{
 								// Trim any whitespace from the user's response
 								userAnswers[i] = trimSpaces(userAnswers[i], true, true, true);
-								if (/^[0-9]+$/.test(userAnswers[i]))
+								// Only accept valid option numbers (optionNum is 1 more than the last one)
+								if (/^[0-9]+$/.test(userAnswers[i]) && (+userAnswers[i] >= 1) && (+userAnswers[i] < optionNum))
 								{
 									voteNumbers.push(+userAnswers[i]);
 									confirmText += userAnswers[i] + ",";
@@ -1749,6 +1811,8 @@ function VoteOnPoll(pSubBoardCode, pMsgbase, pMsgHdr, pUser, pUserVoteBitfield, 
 								else
 									retObj.userQuit = true;
 							}
+							else // There weren't any valid option numbers
+								retObj.userQuit = true;
 						}
 					}
 					else
@@ -1765,6 +1829,8 @@ function VoteOnPoll(pSubBoardCode, pMsgbase, pMsgHdr, pUser, pUserVoteBitfield, 
 					var userInputNum = console.getnum(maxNum);
 					if (userInputNum == -1) // The user chose Q to quit
 						retObj.userQuit = true;
+					else if (userInputNum == 0) // The user just pressed enter to choose the default
+						voteResponse = 1;
 					else
 						voteResponse = (1 << (userInputNum-1));
 					console.attributes = "N";
@@ -1772,8 +1838,6 @@ function VoteOnPoll(pSubBoardCode, pMsgbase, pMsgHdr, pUser, pUserVoteBitfield, 
 			}
 			else
 				voteResponse = pUserVoteBitfield;
-			//if (userInputNum == 0) // The user just pressed enter to choose the default
-			//	userInputNum = 1;
 			if (!retObj.userQuit)
 			{
 				voteMsgHdr.attr = MSG_VOTE;
@@ -1818,7 +1882,7 @@ function DisplaySlyVoteMainVoteScreen(pClearScr)
 	DisplayBottomScreenBorder();
 	// Write the current sub-board
 	var subBoardText = msg_area.sub[gSubBoardCode].grp_name + " - " + msg_area.sub[gSubBoardCode].name;
-	subBoardText = "\x01n\x01b\x01hCurrent sub-board: \x01w" + subBoardText.substr(0, console.scren_columns);
+	subBoardText = "\x01n\x01b\x01hCurrent sub-board: \x01w" + subBoardText.substr(0, console.screen_columns);
 	var subBoardTextX = (console.screen_columns/2) - (strip_ctrl(subBoardText).length/2);
 	console.gotoxy(subBoardTextX, 9);
 	console.print(subBoardText);
@@ -2026,7 +2090,7 @@ function GetPollHdrs(pSubBoardCode, pCheckIfUserVoted, pOnlyOpenPolls)
 			if (!IsReadableMsgHdr(msgHdrs[prop], pSubBoardCode))
 				continue;
 
-			if ((msgHdrs[prop].type & MSG_TYPE_POLL) == MSG_TYPE_POLL)
+			if (msgHdrs[prop].type == MSG_TYPE_POLL)
 			{
 				var includeThisPoll = true;
 				if (pOnlyOpenPolls)
@@ -2059,6 +2123,9 @@ function GetPollHdrs(pSubBoardCode, pCheckIfUserVoted, pOnlyOpenPolls)
 //  pSubBoardCode: The internal code of the sub-board to view voting results for
 function ViewVoteResults(pSubBoardCode)
 {
+	if (gUseRIP)
+		return ViewVoteResults_RIP(pSubBoardCode);
+
 	var nextProgramState = MAIN_MENU;
 
 	var msgbase = new MsgBase(pSubBoardCode);
@@ -2276,7 +2343,7 @@ function ViewVoteResults(pSubBoardCode)
 				{
 					if ((pollMsgHdrs[currentMsgIdx].auxattr & POLL_CLOSED) == 0)
 					{
-						if (userHandleAliasNameMatch(pollMsgHdrs[currentMsgIdx].from))
+						if (PollIsFromUser(pollMsgHdrs[currentMsgIdx]))
 						{
 							// Prompt to confirm whether the user wants to close the poll
 							console.gotoxy(1, console.screen_rows-1);
@@ -2288,7 +2355,7 @@ function ViewVoteResults(pSubBoardCode)
 								if (closePollWithOpenMsgbase(msgbase, pollMsgHdrs[currentMsgIdx].number))
 								{
 									pollMsgHdrs[currentMsgIdx].auxattr |= POLL_CLOSED;
-									++gSubBoardPollCountObj.numClosedPolls;
+									gSubBoardPollCountObj = CountPollsInSubBoard(pSubBoardCode);
 									pollCloseMsg = "\x01n\x01cThis poll was successfully closed.";
 								}
 								else
@@ -2334,7 +2401,8 @@ function ViewVoteResults(pSubBoardCode)
 				// Prompt for the message number, and go to that message if it's
 				// different from the current message
 				var msgNumInput = PromptForMsgNum(pollMsgHdrs.length, {x: 1, y: console.screen_rows}, "\x01n\x01cPoll #\x01g\x01h: \x01c", false);
-				if (msgNumInput-1 != currentMsgIdx)
+				// Note: The number will be 0 or -1 if the user didn't enter one
+				if ((msgNumInput > 0) && (msgNumInput-1 != currentMsgIdx))
 					currentMsgIdx = msgNumInput-1;
 				else
 					drawMsg = false;
@@ -2342,7 +2410,7 @@ function ViewVoteResults(pSubBoardCode)
 			}
 			else if (scrollRetObj.lastKeypress == KEY_DEL)
 			{
-				if (PollDeleteAllowed(msgbase, pSubBoardCode))
+				if (UserCanDeletePoll(msgbase, pSubBoardCode, pollMsgHdrs[currentMsgIdx]))
 				{
 					// Go to the last line and confirm whether to delete the message
 					console.gotoxy(1, console.screen_rows);
@@ -2376,7 +2444,7 @@ function ViewVoteResults(pSubBoardCode)
 							pollDeleted = true;
 							pollMsgHdrs.splice(currentMsgIdx, 1);
 							// Update the poll count in the current sub-board
-							--gSubBoardPollCountObj.numPolls;
+							gSubBoardPollCountObj = CountPollsInSubBoard(pSubBoardCode);
 							// Adjust the current message index
 							if (pollMsgHdrs.length > 0)
 							{
@@ -3379,7 +3447,9 @@ function IsReadableMsgHdr(pMsgHdr, pSubBoardCode)
 {
 	if (pMsgHdr === null)
 		return false;
-	if ((pMsgHdr.type & MSG_TYPE_POLL) != MSG_TYPE_POLL)
+	// Note: The message types are numbers, not bits.  The type of a poll closure (3) also has the
+	// bit for a poll (1) set.
+	if (pMsgHdr.type != MSG_TYPE_POLL)
 		return false;
 	if (pSubBoardCode.toUpperCase() == "MAIL")
 		return false;
@@ -3435,30 +3505,6 @@ function IsReadableMsgHdr(pMsgHdr, pSubBoardCode)
 	}
 	*/
 	return true;
-}
-
-// Returns whether a given name matches the logged-in user's handle, alias, or
-// name.
-//
-// Parameters:
-//  pName: A name to match against the logged-in user
-//
-// Return value: Boolean - Whether or not the given name matches the logged-in
-//               user's handle, alias, or name
-function UserHandleAliasNameMatch(pName)
-{
-	if (typeof(pName) != "string")
-		return false;
-
-	var userMatch = false;
-	var nameUpper = pName.toUpperCase();
-	if (user.handle.length > 0)
-		userMatch = (nameUpper == user.handle.toUpperCase());
-	if (!userMatch && (user.alias.length > 0))
-		userMatch = (nameUpper == user.alias.toUpperCase());
-	if (!userMatch && (user.name.length > 0))
-		userMatch = (nameUpper == user.name.toUpperCase());
-	return userMatch;
 }
 
 // Draws the colums that will be on either side of the voting polls
@@ -3517,6 +3563,20 @@ function PollDeleteAllowed(pMsgbase, pSubBoardCode)
 	if ((pMsgbase != null) && pMsgbase.is_open && (pMsgbase.cfg != null))
 		canDelete = canDelete || ((pMsgbase.cfg.settings & SUB_DEL) == SUB_DEL);
 	return canDelete;
+}
+
+// Returns whether the logged-in user can delete a certain poll.
+//
+// Parameters:
+//  pMsgbase: The MsgBase object representing the current open sub-board
+//  pSubBoardCode: The internal code of the sub-board
+//  pMsgHdr: The header of the poll
+//
+// Return value: Boolean - Whether the user can delete the poll.  Only the sysop can delete
+//               other users' polls.
+function UserCanDeletePoll(pMsgbase, pSubBoardCode, pMsgHdr)
+{
+	return (PollDeleteAllowed(pMsgbase, pSubBoardCode) && (user.is_sysop || PollIsFromUser(pMsgHdr)));
 }
 
 // Displays a help screen for viewing all poll results
@@ -3592,7 +3652,7 @@ function ValidateMsg(pMsgbase, pSubBoardCode, pMsgHdrOrMsgNum)
 	if (typeof(pMsgHdrOrMsgNum) == "object")
 		msgNum = pMsgHdrOrMsgNum.number;
 	else if(typeof(pMsgHdrOrMsgNum) == "number")
-		pMsgNum = pMsgHdrOrMsgNum;
+		msgNum = pMsgHdrOrMsgNum;
 	var validationSuccessful = false;
 	var msgHdr = pMsgbase.get_msg_header(false, msgNum, false);
 	if (msgHdr != null)
@@ -3661,20 +3721,14 @@ function ViewStats(pSubBoardCode)
 	}
 
 	// Sort the array by number of votes, with the highest first.
-	pollRetObj.msgHdrs.sort(function(pA, pB) {
-		if (pA.total_votes < pB.total_votes)
-			return 1;
-		else if (pA.total_votes == pB.total_votes)
-			return 0;
-		else if (pA.total_votes > pB.total_votes)
-			return -1;
-	});
+	SortPollsByNumVotes(pollRetObj.msgHdrs);
 
 	// Create a text message with the poll stats to display in a scrollable
 	// frame
-	var statsText = "\x01n\x01h\x01bSub-board: \x01c" + msg_area.sub[gSubBoardCode].grp_name + " - " + msg_area.sub[gSubBoardCode].name + "\x01n\r\n";
+	var statsText = "\x01n\x01h\x01bSub-board: \x01c" + msg_area.sub[pSubBoardCode].grp_name + " - " + msg_area.sub[pSubBoardCode].name + "\x01n\r\n";
 	statsText += "\x01w\x01hPolls ranked by number of votes (highest to lowest):\x01n\r\n\r\n";
 	var labelColor = "\x01w\x01h";
+	var hiddenReasons = GetPollResultsHiddenReasons(pollRetObj.msgHdrs, pSubBoardCode);
 	for (var i = 0; i < pollRetObj.msgHdrs.length; ++i)
 	{
 		statsText += "\x01n" + labelColor + "Poll " + +(i+1) + "/" + pollRetObj.msgHdrs.length + ": \x01n\x01g" + pollRetObj.msgHdrs[i].subject + "\r\n";
@@ -3683,46 +3737,16 @@ function ViewStats(pSubBoardCode)
 		statsText += "\x01n" + labelColor + "Number of votes: \x01n\x01m\x01h" + pollRetObj.msgHdrs[i].total_votes + "\r\n";
 		if ((pollRetObj.msgHdrs[i].auxattr & POLL_CLOSED) == POLL_CLOSED)
 			statsText += "\x01n\x01y\x01hThis poll is closed for voting.\r\n";
+		if (hiddenReasons[i].length > 0)
+		{
+			statsText += "\x01n\x01c" + hiddenReasons[i] + "\x01n\r\n\r\n";
+			continue;
+		}
 		// Find the option(s) with the highest number(s) of votes
-		var tallyIdx = 0;
-		var answersAndNumVotes = [];
-		for (var fieldI = 0; fieldI < pollRetObj.msgHdrs[i].field_list.length; ++fieldI)
-		{
-			if (pollRetObj.msgHdrs[i].field_list[fieldI].type == SMB_POLL_ANSWER)
-			{
-				var answerObj = {
-					answerText: pollRetObj.msgHdrs[i].field_list[fieldI].data,
-					numVotes: 0
-				};
-				if (pollRetObj.msgHdrs[i].hasOwnProperty("tally"))
-				{
-					if (tallyIdx < pollRetObj.msgHdrs[i].tally.length)
-						answerObj.numVotes = pollRetObj.msgHdrs[i].tally[tallyIdx];
-				}
-				answersAndNumVotes.push(answerObj);
-				++tallyIdx;
-			}
-		}
-		answersAndNumVotes.sort(function(pA, pB) {
-			if (pA.numVotes < pB.numVotes)
-				return 1;
-			else if (pA.numVotes == pB.numVotes)
-				return 0;
-			else if (pA.numVotes > pB.numVotes)
-				return -1;
-		});
+		var topAnswers = GetTopPollAnswers(pollRetObj.msgHdrs[i]);
 		statsText += "\x01n" + labelColor + "Option(s) with highest number of votes:\x01n\r\n";
-		for (var answerI = 0; answerI < answersAndNumVotes.length; ++answerI)
-		{
-			if (answersAndNumVotes[answerI].numVotes == 0)
-				continue;
-			statsText += "\x01n\x01b\x01h" + answersAndNumVotes[answerI].answerText + "\x01w: \x01m" + answersAndNumVotes[answerI].numVotes + "\x01n\r\n";
-			if (answerI > 0)
-			{
-				if (answersAndNumVotes[answerI].numVotes != answersAndNumVotes[answerI-1].numVotes)
-					break;
-			}
-		}
+		for (var answerI = 0; answerI < topAnswers.length; ++answerI)
+			statsText += "\x01n\x01b\x01h" + topAnswers[answerI].answerText + "\x01w: \x01m" + topAnswers[answerI].numVotes + "\x01n\r\n";
 		statsText += "\r\n";
 	}
 
@@ -3770,7 +3794,7 @@ function ViewStats(pSubBoardCode)
 // Return value: The string with newline codes removed
 function RemoveCRLFCodes(pText)
 {
-	return pText.replace("\r\n", "").replace("\n", "").replace("\N", "").replace("\r", "").replace("\R", "").replace("\R\n", "").replace("\r\N", "").replace("\R\N", "");
+	return pText.replace(/[\r\n]/g, "");
 }
 
 // Counts the number of polls in a sub-board.
@@ -3783,7 +3807,7 @@ function RemoveCRLFCodes(pText)
 //               numClosedPolls: The number of polls in the sub-board that are closed
 //               numPollsUserVotedOn: The number of polls the user has voted on
 //               numPollsRemainingForUser: The number of polls remaining for the user
-//                                         (numPolls - numPollsUserVotedOn - numClosedPolls, or 0)
+//                                         (the ones that are open & that the user hasn't voted on)
 function CountPollsInSubBoard(pSubBoardCode)
 {
 	var retObj = {
@@ -3806,24 +3830,10 @@ function CountPollsInSubBoard(pSubBoardCode)
 			{
 				for (var i = 0; i < msgIndexes.length; ++i)
 				{
-					// Note: IsReadableMsgHdr() checks the 'to' name for unvalidated messages
-					// for the sysop if the sub-board requires validation, but when using get_index(),
-					// the 'to' field seems to be numbers or undefined, so for now this won't
-					// call IsReadableMsgHdr().
-					if ((msgIndexes[i] == null) || ((msgIndexes[i].attr & MSG_DELETE) == MSG_DELETE) /*|| !IsReadableMsgHdr(msgHdr, pSubBoardCode)*/)
+					// Only polls need to be looked at.  Poll closures have both MSG_POLL and MSG_VOTE set.
+					if ((msgIndexes[i] == null) || ((msgIndexes[i].attr & (MSG_POLL|MSG_VOTE|MSG_DELETE)) != MSG_POLL))
 						continue;
-					if ((msgIndexes[i].attr & MSG_POLL) == MSG_POLL)
-					{
-						++retObj.numPolls;
-						if (HasUserVotedOnMsg(msgIndexes[i].number, pSubBoardCode, msgbase, user))
-							++retObj.numPollsUserVotedOn;
-					}
-					var msgHdr = msgbase.get_msg_header(false, msgIndexes[i].number, true);
-					if (msgHdr != null)
-					{
-						if ((msgIndexes[i].auxattr & POLL_CLOSED) == POLL_CLOSED)
-							++retObj.numClosedPolls;
-					}
+					CountPoll(msgbase, pSubBoardCode, msgbase.get_msg_header(false, msgIndexes[i].number, true), retObj);
 				}
 			}
 		}
@@ -3831,28 +3841,33 @@ function CountPollsInSubBoard(pSubBoardCode)
 		{
 			var numMessages = msgbase.total_msgs;
 			for (var i = 0; i < numMessages; ++i)
-			{
-				var msgHdr = msgbase.get_msg_header(true, i);
-				if ((msgHdr == null) || ((msgHdr.attr & MSG_DELETE) == MSG_DELETE) || !IsReadableMsgHdr(msgHdr, pSubBoardCode))
-					continue;
-				if ((msgHdr.attr & MSG_POLL) == MSG_POLL)
-				{
-					++retObj.numPolls;
-					if (HasUserVotedOnMsg(msgHdr.number, pSubBoardCode, msgbase, user))
-						++retObj.numPollsUserVotedOn;
-				}
-				if ((msgHdr.auxattr & POLL_CLOSED) == POLL_CLOSED)
-					++retObj.numClosedPolls;
-			}
+				CountPoll(msgbase, pSubBoardCode, msgbase.get_msg_header(true, i, true), retObj);
 		}
 
 		msgbase.close();
-
-		retObj.numPollsRemainingForUser = retObj.numPolls - retObj.numPollsUserVotedOn - retObj.numClosedPolls;
-		if (retObj.numPollsRemainingForUser < 0)
-			retObj.numPollsRemainingForUser = 0;
 	}
 	return retObj;
+}
+// Helper for CountPollsInSubBoard(): Adds a message to the poll counts, if it's a poll that
+// the user can read.
+//
+// Parameters:
+//  pMsgbase: The open MsgBase object for the sub-board
+//  pSubBoardCode: The internal code of the sub-board
+//  pMsgHdr: The message header, which can be null
+//  pCountObj: The object with the counts (see CountPollsInSubBoard()), which will be updated
+function CountPoll(pMsgbase, pSubBoardCode, pMsgHdr, pCountObj)
+{
+	if ((pMsgHdr == null) || !IsReadableMsgHdr(pMsgHdr, pSubBoardCode))
+		return;
+	++pCountObj.numPolls;
+	var pollIsClosed = ((pMsgHdr.auxattr & POLL_CLOSED) == POLL_CLOSED);
+	if (pollIsClosed)
+		++pCountObj.numClosedPolls;
+	if (HasUserVotedOnMsg(pMsgHdr.number, pSubBoardCode, pMsgbase, user))
+		++pCountObj.numPollsUserVotedOn;
+	else if (!pollIsClosed)
+		++pCountObj.numPollsRemainingForUser;
 }
 
 // Increments the numPollsUserVotedOn member in gSubBoardPollCountObj by 1.
@@ -3889,7 +3904,7 @@ function subBoardHasPolls(pSubBoardCode)
 				{
 					if ((msgIndexes[i] == null) || ((msgIndexes[i].attr & MSG_DELETE) == MSG_DELETE))
 						continue;
-					if ((msgIndexes[i].attr & MSG_POLL) == MSG_POLL)
+					if ((msgIndexes[i].attr & (MSG_POLL|MSG_VOTE)) == MSG_POLL)
 						pollsExistInSubBoard = true;
 				}
 			}
@@ -3901,7 +3916,7 @@ function subBoardHasPolls(pSubBoardCode)
 				var msgIndex = msgbase.get_msg_index(true, i);
 				if ((msgIndex == null) || ((msgIndex.attr & MSG_DELETE) == MSG_DELETE))
 					continue;
-				if ((msgIndex.attr & MSG_POLL) == MSG_POLL)
+				if ((msgIndex.attr & (MSG_POLL|MSG_VOTE)) == MSG_POLL)
 					pollsExistInSubBoard = true;
 			}
 		}
@@ -3927,12 +3942,133 @@ function userHandleAliasNameMatch(pName)
 	var userMatch = false;
 	var nameUpper = pName.toUpperCase();
 	if (user.handle.length > 0)
-		userMatch = (nameUpper.indexOf(user.handle.toUpperCase()) > -1);
+		userMatch = (nameUpper == user.handle.toUpperCase());
 	if (!userMatch && (user.alias.length > 0))
-		userMatch = (nameUpper.indexOf(user.alias.toUpperCase()) > -1);
+		userMatch = (nameUpper == user.alias.toUpperCase());
 	if (!userMatch && (user.name.length > 0))
-		userMatch = (nameUpper.indexOf(user.name.toUpperCase()) > -1);
+		userMatch = (nameUpper == user.name.toUpperCase());
 	return userMatch;
+}
+
+// Returns whether a poll was posted by the logged-in user.
+//
+// Parameters:
+//  pMsgHdr: The header of the poll
+//
+// Return value: Boolean - Whether or not the user posted the poll
+function PollIsFromUser(pMsgHdr)
+{
+	// Someone on another BBS could have the same name
+	if (pMsgHdr.from_net_type)
+		return false;
+	return userHandleAliasNameMatch(pMsgHdr.from);
+}
+
+// Returns why the logged-in user can't see the results of a poll, if that's the case.  This
+// follows the setting for who can see the results, which is chosen when a poll is posted,
+// in the same way as Synchronet's message reader.
+//
+// Parameters:
+//  pMsgHdr: The header of the poll
+//  pSubBoardCode: The internal code of the sub-board
+//  pMsgbase: The MsgBase object for the sub-board, which must be open
+//
+// Return value: The reason (without color codes), or a blank string if the user can see the results
+function GetPollResultsHiddenReason(pMsgHdr, pSubBoardCode, pMsgbase)
+{
+	var visibility = (pMsgHdr.auxattr & POLL_RESULTS_MASK);
+	if ((visibility == POLL_RESULTS_OPEN) || PollIsFromUser(pMsgHdr))
+		return "";
+	// Sysops & sub-board operators can see the results of polls that were posted on this BBS
+	var isOperator = (user.is_sysop || (msg_area.sub.hasOwnProperty(pSubBoardCode) && msg_area.sub[pSubBoardCode].is_operator));
+	if (isOperator && !pMsgHdr.from_net_type)
+		return "";
+
+	if (visibility == POLL_RESULTS_SECRET)
+		return "Only the person who posted this poll can see the results.";
+	if (visibility == POLL_RESULTS_CLOSED)
+		return ((pMsgHdr.auxattr & POLL_CLOSED) == POLL_CLOSED ? "" : "The results can be seen after this poll is closed.");
+	return (HasUserVotedOnMsg(pMsgHdr.number, pSubBoardCode, pMsgbase, user) ? "" : "Only people who have voted in this poll can see the results.");
+}
+
+// Returns why the logged-in user can't see the results of polls, for multiple polls in a sub-board.
+//
+// Parameters:
+//  pMsgHdrs: An array of the headers of the polls
+//  pSubBoardCode: The internal code of the sub-board
+//
+// Return value: An array with the reason for each poll (see GetPollResultsHiddenReason())
+function GetPollResultsHiddenReasons(pMsgHdrs, pSubBoardCode)
+{
+	var msgbase = new MsgBase(pSubBoardCode);
+	var isOpen = msgbase.open();
+	var reasons = pMsgHdrs.map(function(pMsgHdr) {
+		return (isOpen ? GetPollResultsHiddenReason(pMsgHdr, pSubBoardCode, msgbase) : "Unable to check whether you can see the results.");
+	});
+	if (isOpen)
+		msgbase.close();
+	return reasons;
+}
+
+// Returns whether a message is a vote for a poll.
+//
+// Parameters:
+//  pMsgHdr: The header of the message that might be a vote
+//  pPollHdr: The header of the poll
+//
+// Return value: Boolean - Whether or not the message is a vote for the poll
+function IsVoteForPoll(pMsgHdr, pPollHdr)
+{
+	// Poll closures have both MSG_VOTE and MSG_POLL set
+	if ((pMsgHdr == null) || ((pMsgHdr.attr & MSG_VOTE) == 0) || ((pMsgHdr.attr & MSG_POLL) != 0))
+		return false;
+	return ((pMsgHdr.thread_back == pPollHdr.number) || (pMsgHdr.reply_id == pPollHdr.id));
+}
+
+// Gets the answers of a poll and the number of votes for each.
+//
+// Parameters:
+//  pMsgHdr: The header of the poll
+//
+// Return value: An array of objects with the properties answerText and numVotes, in the
+//               order that they appear in the poll
+function GetPollAnswersWithVotes(pMsgHdr)
+{
+	var answers = [];
+	var hasTally = pMsgHdr.hasOwnProperty("tally");
+	var options = GetPollTextAndOpts(pMsgHdr).options;
+	for (var i = 0; i < options.length; ++i)
+		answers.push({ answerText: options[i], numVotes: (hasTally && (i < pMsgHdr.tally.length) ? pMsgHdr.tally[i] : 0) });
+	return answers;
+}
+
+// Gets the answer(s) of a poll with the highest number of votes.
+//
+// Parameters:
+//  pMsgHdr: The header of the poll
+//
+// Return value: An array of objects with the properties answerText and numVotes.  If there
+//               are no votes, the array will be empty.
+function GetTopPollAnswers(pMsgHdr)
+{
+	var answers = GetPollAnswersWithVotes(pMsgHdr);
+	var mostVotes = 0;
+	for (var i = 0; i < answers.length; ++i)
+		mostVotes = Math.max(mostVotes, answers[i].numVotes);
+	return answers.filter(function(pAnswer) {
+		return ((mostVotes > 0) && (pAnswer.numVotes == mostVotes));
+	});
+}
+
+// Sorts an array of poll headers by number of votes, with the highest first.
+//
+// Parameters:
+//  pMsgHdrs: The array of message headers, which will be sorted
+function SortPollsByNumVotes(pMsgHdrs)
+{
+	pMsgHdrs.sort(function(pA, pB) {
+		return pB.total_votes - pA.total_votes;
+	});
 }
 
 // Closes a poll, using an existing MessageBase object.

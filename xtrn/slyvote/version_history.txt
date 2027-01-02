@@ -5,6 +5,51 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.18     2027-01-01   Added a graphical interface for RIP terminals (such as
+                      SyncTERM with RIP enabled), with a look inspired by BeOS
+                      and Haiku. It is used automatically if the user's terminal
+                      supports RIP, and has the same features as the ANSI
+                      interface. It can be used with the keyboard or mouse. Its
+                      code is in a new file, slyvote_rip.js.
+                      Fixes (for both interfaces):
+                      - Poll results & stats now follow the setting for who can
+                        see the results of a poll (everyone, people who voted,
+                        everyone after it's closed, or only its creator), in the
+                        same way as Synchronet's message reader.
+                      - The number of open polls included closed polls and
+                        records of polls being closed, and the remaining number
+                        of polls could be wrong. The counting is also faster.
+                      - Records of polls being closed are no longer listed as
+                        polls.
+                      - Fixed an error when a sysop validated a poll in a
+                        moderated sub-board.
+                      - Fixed an error when pressing Enter without a poll number
+                        when viewing results.
+                      - Pressing Enter without an answer, or entering invalid
+                        answer numbers, no longer saves a bad vote.
+                      - Non-sysops can now only delete their own polls in sub-
+                        boards that allow users to delete messages.
+                      - Poll stats no longer list options that had fewer votes
+                        than the top option(s), and results no longer show out-
+                        of-date vote counts or NaN percentages.
+                      - Replies to a poll are no longer shown as votes.
+                      - The user's last sub-board is now also restored when
+                        useAllAvailableSubBoards is false, and is only used if
+                        it's one that SlyVote is set up to use.
+                      - Some messages could be missing an N or R at the start.
+                      - In the ANSI interface, the list of people who voted in a
+                        user's poll wasn't shown if the poll was posted with the
+                        user's alias and it differs from their name & handle.
+                        Also, it's no longer shown to a user with the same name
+                        as someone who posted a poll on another BBS.
+                      - In the ANSI interface, when useAllAvailableSubBoards is
+                        false, the list of sub-boards appears faster (only the
+                        ones on the screen are checked for polls).  Also fixed
+                        an error when opening that list with the current sub-
+                        board on its last page.
+                      - In the ANSI interface, the list of sub-boards is no
+                        longer mostly blank when the current sub-board is near
+                        the end of a long list.
 1.17     2026-10-18   A few small fixes based on Cursor AI code review
 1.16     2024-11-27   When showing a poll result message, for the user who
                       posted the poll, show the answers from the people who
