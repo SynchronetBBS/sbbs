@@ -319,6 +319,9 @@ r = run({ keys: ["\r"], names: ["Good"], options: { lightbar: false, form: false
 check("command prompt: color kept for the key", r.prompt_modes, [P_SAVEATR, P_SAVEATR]);
 r = run({ keys: ["g"], menu_file: "matrix", options: { menu: "" } });
 check("menu: blank for no display file", r.shown, []);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, menu_file: "matrixlogin", fields: [] });
+check("form: a warning that a display file without the fields isn't used", r.logged.filter(function (str) { return /BAR/.test(str); })
+	, ["matrix: display file matrixlogin not used: it needs a @BAR:login@ and a @BAR:password@ field (see form_menu in matrix.ini)"]);
 r = run({ keys: ["e"], names: ["Good"], can_move: true, menu_file: "matrixlogin", options: { form_menu: "" } });
 check("form: blank for no display file", [r.shown, r.logins], [[], ["Good"]]);
 

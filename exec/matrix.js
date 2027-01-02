@@ -2298,7 +2298,8 @@ function form_login(supplied_name)
 	if(options.form_menu && bbs.menu_exists(options.form_menu)) {
 		form = show_form();
 		if(!form) {
-			log(LOG_WARNING, "matrix: " + options.form_menu + " needs a @BAR:login@ and a @BAR:password@ field");
+			log(LOG_WARNING, "matrix: display file " + options.form_menu + " not used: it needs a @BAR:login@ and a"
+				+ " @BAR:password@ field (see form_menu in matrix.ini)");
 			clear_screen();
 			show_background(form_background());
 		}
