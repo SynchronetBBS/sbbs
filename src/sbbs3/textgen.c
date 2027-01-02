@@ -7,6 +7,7 @@
 #include "gen_defs.h"
 #include "str_util.h"
 #include "getctrl.h"
+#include "crc32.h"
 #include "text_alias.h"
 
 /****************************************************************************/
@@ -156,10 +157,197 @@ char *format_as_cstr(const char *orig)
 	return ret;
 }
 
+/****************************************************************************/
+/* The stock strings, past and present (exec/load/text_history.js).			*/
+/* textdat2ini.js uses these to recognize a sysop's customized strings.		*/
+/****************************************************************************/
+#define HISTORY_FILE "text_history.js"
+
+typedef struct {
+	int num;
+	char* id;
+	char* crcs;     /* CRC-32 of each value the string has had: the current value is last */
+	char* codes;    /* printf specifiers of the current value, NULL if not a current string */
+} history_t;
+
+static history_t* history;
+static size_t     history_count;
+
+static void* check_alloc(void* p)
+{
+	if (p == NULL) {
+		fprintf(stderr, "Memory allocation failure\n");
+		exit(EXIT_FAILURE);
+	}
+	return p;
+}
+
+/* Insert after the other strings of the same number */
+static history_t* add_history(int num, const char* id)
+{
+	size_t     i;
+	history_t* h;
+
+	history = check_alloc(realloc(history, (history_count + 1) * sizeof *history));
+	for (i = history_count; i > 0 && history[i - 1].num > num; --i)
+		history[i] = history[i - 1];
+	++history_count;
+	h = &history[i];
+	h->num = num;
+	h->id = check_alloc(strdup(id));
+	h->crcs = check_alloc(strdup(""));
+	h->codes = NULL;
+	return h;
+}
+
+/* One letter per argument that printf() would use. textdat2ini.js has a copy of this. */
+static char* format_codes(const char* str)
+{
+	char*       codes = check_alloc(malloc(strlen(str) + 1));
+	char*       out = codes;
+	const char* p = str;
+
+	while ((p = strchr(p, '%')) != NULL) {
+		bool  wide = false;
+		char* start = out;
+		++p;
+		if (*p == '%') {
+			++p;
+			continue;
+		}
+		while (*p != '\0' && strchr("-+ #0123456789.*", *p) != NULL) {
+			if (*p == '*')
+				*(out++) = 'd';
+			++p;
+		}
+		while (*p != '\0' && strchr("hlLqjzt", *p) != NULL) {
+			if (*p == 'q' || *p == 'j' || (*p == 'l' && *(p + 1) == 'l'))
+				wide = true;
+			++p;
+		}
+		if (*p != '\0' && strchr("diouxXc", *p) != NULL)
+			*(out++) = wide ? 'D' : 'd';
+		else if (*p != '\0' && strchr("eEfFgGaA", *p) != NULL)
+			*(out++) = 'f';
+		else if (*p != '\0' && strchr("spn", *p) != NULL)
+			*(out++) = *p;
+		else {
+			out = start;  /* not a specifier */
+			continue;
+		}
+		++p;
+	}
+	*out = '\0';
+	return codes;
+}
+
+/* Record a current string */
+static void update_history(int num, const char* id, const char* value)
+{
+	char       crc[16];
+	char*      crcs;
+	char*      found;
+	history_t* h = NULL;
+
+	for (size_t i = 0; i < history_count && h == NULL; ++i) {
+		if (history[i].num == num && strcmp(history[i].id, id) == 0)
+			h = &history[i];
+	}
+	if (h == NULL)
+		h = add_history(num, id);
+	snprintf(crc, sizeof crc, "%08x", (unsigned)crc32(value, strlen(value)));
+	if ((found = strstr(h->crcs, crc)) != NULL) {   /* move to the end */
+		char* next = found + strlen(crc);
+		if (*next == ' ')
+			++next;
+		memmove(found, next, strlen(next) + 1);
+		truncsp(h->crcs);
+	}
+	crcs = check_alloc(malloc(strlen(h->crcs) + 1 + strlen(crc) + 1));
+	sprintf(crcs, "%s%s%s", h->crcs, *h->crcs ? " " : "", crc);
+	free(h->crcs);
+	h->crcs = crcs;
+	free(h->codes);
+	h->codes = format_codes(value);
+}
+
+/* Parse a line written by write_history(): [num,"id","crcs","codes"], */
+static void parse_history(char* line)
+{
+	char*      field[3] = { NULL };
+	char*      p = line;
+	int        num;
+	history_t* h;
+
+	while (IS_WHITESPACE(*p))
+		++p;
+	if (*p != '[' || (num = atoi(p + 1)) < 1)
+		return;
+	for (size_t i = 0; i < 3 && (p = strchr(p, '"')) != NULL; ++i) {
+		field[i] = ++p;
+		if ((p = strchr(p, '"')) == NULL)
+			return;
+		*(p++) = '\0';
+	}
+	if (field[1] == NULL)
+		return;
+	h = add_history(num, field[0]);
+	free(h->crcs);
+	h->crcs = check_alloc(strdup(field[1]));
+	/* codes are only for the current strings, so update_history() sets them */
+}
+
+/* These can't be recreated, so don't start over if the file can't be read */
+static bool read_history(const char* path)
+{
+	static char line[32 * 1024];
+	FILE*       fp;
+
+	if ((fp = fopen(path, "r")) == NULL) {
+		perror(path);
+		return false;
+	}
+	while (fgets(line, sizeof line, fp) != NULL)
+		parse_history(line);
+	fclose(fp);
+	return true;
+}
+
+static bool write_history(const char* path)
+{
+	FILE* fp;
+
+	if ((fp = fopen(path, "wb")) == NULL) {
+		perror(path);
+		return false;
+	}
+	fputs("/* Synchronet stock text strings, past and present (used by textdat2ini.js) */\n", fp);
+	fputs("\n", fp);
+	fputs("/* Updated by textgen from ctrl/text.dat. Don't delete this file: textgen adds to\n", fp);
+	fputs(" * it, and can't recreate the past strings.\n", fp);
+	fputs(" *\n", fp);
+	fputs(" * [number, \"ID\", \"CRC-32 of each value (newest last)\", \"printf argument types\"]\n", fp);
+	fputs(" * A string that's no longer used with that number and ID has no argument types.\n", fp);
+	fputs(" */\n", fp);
+	fputs("\n", fp);
+	fputs("var text_history=[\n", fp);
+	for (size_t i = 0; i < history_count; ++i) {
+		history_t* h = &history[i];
+		fprintf(fp, "[%d,\"%s\",\"%s\"", h->num, h->id, h->crcs);
+		if (h->codes != NULL)
+			fprintf(fp, ",\"%s\"", h->codes);
+		fprintf(fp, "]%s\n", i + 1 < history_count ? "," : "");
+	}
+	fputs("];\n", fp);
+	fputs("\nthis;\n", fp);
+	return fclose(fp) == 0;
+}
+
 int main(int argc, char **argv)
 {
 	FILE *        text_dat;
 	char          path[MAX_PATH + 1];
+	char          history_path[MAX_PATH + 1];
 	const char *  p;
 	char *        cstr;
 	char *        comment;
@@ -209,6 +397,9 @@ int main(int argc, char **argv)
 		p = getenv("SBBSEXEC");
 	if (p == NULL)
 		p = "/sbbs/exec";
+	SAFEPRINTF(history_path, "%s/load/" HISTORY_FILE, p);
+	if (!read_history(history_path))
+		return __LINE__;
 	SAFEPRINTF(path, "%s/load/text.js", p);
 	if ((text_js = fopen(path, "wb")) == NULL) {
 		perror(path);
@@ -258,6 +449,8 @@ int main(int argc, char **argv)
 			fprintf(text_h, "\t%c%s\n", i == 1?' ':',', macro);
 			truncstr(macro, " \t");
 			fprintf(text_js, "var %s=%d;\n", macro, i);
+			if (*macro != '\0')
+				update_history(i, macro, p);
 			for (size_t a = 0; a < TEXT_ID_ALIASES; ++a) {
 				if (strcmp(text_id_alias[a].name, macro) == 0)
 					alias_num[a] = i;
@@ -291,6 +484,8 @@ int main(int argc, char **argv)
 	fclose(text_defaults_c);
 	fputs("};\n", text_id);
 	fclose(text_id);
+	if (!write_history(history_path))
+		return __LINE__;
 
 	return 0;
 }

@@ -1606,6 +1606,11 @@
   ours (and safe from the upgrade that refreshes the `exec`, `text` and `xtrn`
   directories). A per-host (`<name>.<hostname>.<ext>`) or per-platform
   variation still wins over it where one exists.
+- New `textdat2ini.js` script moves the strings you've customized in
+  `ctrl/text.dat` to `ctrl/text.ini`, where upgrades don't overwrite them.
+  It recognizes the stock strings of previous versions, so your `text.dat`
+  can be from any of them. Run `jsexec textdat2ini.js` to see the result
+  first, and add `-w` to write it.
 - New `@UPLOADCHAR@`, `@DOWNLOADCHAR@`, `@CONFIGURECHAR@`, `@SELECTCHAR@`,
   and `@POINTERSCHAR@` command-key @-codes (the first letters of the new
   command-word text strings); the QWK menu files and `qwk_sec.js` use them,
