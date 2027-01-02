@@ -3451,15 +3451,8 @@ function inputSearchText_RIPStyle(pLastText)
 // Return value: The new subject, or a blank string if the user canceled it
 function inputSubject_RIPStyle(pSubject)
 {
-	var MAX_LEN = 70; // The maximum length of a subject in Synchronet, in bytes
-	var subject = ripUIInput({ title: "Subject", prompt: "The subject of the message:", maxLen: MAX_LEN, value: fileTextToEditText(pSubject) });
-	if (subject === null)
-		return "";
-	// Don't let Synchronet shorten it in the middle of a UTF-8 character
-	subject = subject.replace(/\s+$/, "");
-	while (editTextToFileText(subject).length > MAX_LEN)
-		subject = subject.substr(0, subject.length - 1);
-	return editTextToFileText(subject);
+	var subject = ripUIInput({ title: "Subject", prompt: "The subject of the message:", maxLen: 70, value: fileTextToEditText(pSubject) });
+	return (subject === null ? "" : editTextToSubject(subject));
 }
 
 // Lets the user correct a misspelled word, which should be highlighted already
@@ -4281,11 +4274,15 @@ function chooseMemeLook_RIPStyle(pText, pOptions, pWidth, pMaxWidth)
 	var border = (pOptions.random ? random(memeLib.BORDER_COUNT) : (pOptions.border || 0) % memeLib.BORDER_COUNT);
 	var color = (pOptions.random ? random(colors.length) : (pOptions.color || 0) % colors.length);
 	var justify = (pOptions.justify || 0) % memeLib.JUSTIFY_COUNT;
-	var COLS = 76;
+	// The preview has to fit the widest meme, which is 79 columns with the wide edit area.  That
+	// uses the whole width of the screen, so the margins are smaller then.
+	var COLS = Math.max(76, pMaxWidth);
 	var ROWS = 21;
-	var win = new RIPUIWindow("Meme", COLS * 8 + 20, RIPUI_TAB_H + ROWS * RIPUI_ROW_H + 58);
-	var grid = new RIPUIGrid(win.x + 10, win.bodyY + 9, COLS, ROWS, RIPUI_ROW_H, RIPUI_BLACK);
-	var info = new RIPUIGrid(win.x + 10, win.bodyY + ROWS * RIPUI_ROW_H + 14, COLS, 1, 10, RIPUI_GRAY);
+	var margin = Math.min(10, Math.floor((638 - COLS * 8) / 2));
+	var fieldX = margin - (margin >= 10 ? 3 : 1); // The left edge of the field around the preview
+	var win = new RIPUIWindow("Meme", COLS * 8 + margin * 2, RIPUI_TAB_H + ROWS * RIPUI_ROW_H + 58);
+	var grid = new RIPUIGrid(win.x + margin, win.bodyY + 9, COLS, ROWS, RIPUI_ROW_H, RIPUI_BLACK);
+	var info = new RIPUIGrid(win.x + margin, win.bodyY + ROWS * RIPUI_ROW_H + 14, COLS, 1, 10, RIPUI_GRAY);
 	var meme = "";
 	var draw = function(pPen) {
 		meme = memeLib.generate(width, colors[color], border, memeText, justify);
@@ -4312,7 +4309,7 @@ function chooseMemeLook_RIPStyle(pText, pOptions, pWidth, pMaxWidth)
 		                                memeLib.BORDER_COUNT, color + 1, colors.length, width), RIPUI_BLACK + RIPUI_GRAY * 16);
 	};
 	win.onPaint = function(pPen) {
-		ripUIDrawField(pPen, RIPUI_BLACK, this.x + 7, this.bodyY + 7, this.x + this.w - 8, this.bodyY + 10 + ROWS * RIPUI_ROW_H);
+		ripUIDrawField(pPen, RIPUI_BLACK, this.x + fieldX, this.bodyY + 7, this.x + this.w - 1 - fieldX, this.bodyY + 10 + ROWS * RIPUI_ROW_H);
 		grid.reset();
 		info.reset();
 		draw(pPen);

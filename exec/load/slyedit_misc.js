@@ -4898,6 +4898,26 @@ function editTextToFileText(pText)
 	return unescape(encodeURIComponent(text));
 }
 
+// Converts a subject in the format of the message lines to the format for saving it.  This
+// shortens it if it's too long for Synchronet, which would otherwise do that by bytes and could
+// cut a UTF-8 character in half (then the subject wouldn't be valid UTF-8).
+//
+// Parameters:
+//  pSubject: The subject
+//
+// Return value: The subject (see editTextToFileText()), without spaces at the end
+function editTextToSubject(pSubject)
+{
+	var MAX_LEN = 70; // The maximum length of a subject in Synchronet, in bytes (LEN_TITLE)
+	var subject = pSubject.replace(/\s+$/, "");
+	while (editTextToFileText(subject).length > MAX_LEN)
+	{
+		// Characters such as emojis have 2 elements in the string; remove both
+		subject = subject.replace(/(?:[\ud800-\udbff][\udc00-\udfff]|[\s\S])$/, "");
+	}
+	return editTextToFileText(subject.replace(/\s+$/, ""));
+}
+
 // Converts text in the format of the message lines to CP437.  The result always has the same
 // length as the text.  Characters that aren't in CP437 are replaced with a similar one,
 // or a question mark.

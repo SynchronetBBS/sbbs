@@ -1991,7 +1991,7 @@ function doEditLoop()
 						console.attributes = "N";
 						console.gotoxy(gSubjPos.x, gSubjPos.y);
 						subj = console.getstr(gSubjScreenLen, K_LINE|K_NOCRLF|K_NOSPIN|K_TRIM);
-						subj = editTextToFileText(cp437ToEditText(subj));
+						subj = editTextToSubject(cp437ToEditText(subj));
 					}
 					if (subj.length > 0)
 						gMsgSubj = subj;
