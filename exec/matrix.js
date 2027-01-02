@@ -1335,6 +1335,54 @@ function aligned_item(text, width)
 	return format("%*s", left, "") + text + format("%*s", room - left, "");
 }
 
+// A lightbar menu without a border (box = NONE) doesn't take rows for one: it's
+// drawn without a @BOX@, if there's room for it
+function borderless()
+{
+	return String(options.box).toUpperCase() == "NONE" && bar.usable() && borderless_width() < area().width;
+}
+
+// (as wide, and with its items in the same columns, as a box would be)
+function borderless_width()
+{
+	return Math.max(items_width() + 6, options.title ? text_width(box_title()) + 10 : 0);
+}
+
+// The title and the items of a menu without a border
+function borderless_lines(lines, width)
+{
+	var box_width = borderless_width();
+	var left = indent(box_width);
+	// (@RIGHT@ leaves a background as it is)
+	var start = (left ? "@RIGHT:" + left + "@" : "") + attr_option(options.border_attr);
+	var text = "";
+
+	if(options.title) {
+		var title = box_title();
+		var room = box_width - text_width(title);
+		text += start + format("%*s", Math.floor(room / 2), "") + attr_option(options.title_attr) + title
+			+ attr_option(options.border_attr) + format("%*s", Math.ceil(room / 2), "") + "\x01n\r\n";
+	}
+	for(var i = 0; i < items.length; i++) {
+		text += start + "  " + attr_option(options.item_attr) + "@BAR:" + items[i].key + "@ "
+			+ aligned_item(lines[i], width) + " @BAR@" + attr_option(options.border_attr)
+			+ format("%*s", box_width - width - 4, "") + "\x01n\r\n";
+	}
+	return text;
+}
+
+// The rows of the menu, without its hint
+function menu_height()
+{
+	return items.length + (borderless() ? (options.title ? 1 : 0) : 2);
+}
+
+// Is a row needed below the menu, for what's displayed there next?
+function row_below_menu()
+{
+	return !bar.usable() || !!options.footer || options.clear === false;
+}
+
 // The menu, as the display file it could be
 function menu_text()
 {
@@ -1348,19 +1396,23 @@ function menu_text()
 			text += "@HINT:" + items[i].key + "@" + items[i].hint + "\r\n";
 		lines[i] = item_text(items[i]);
 	}
-	// (just before the box: other codes after them would start an indented line)
-	text += "@BARATTR:" + options.bar_attr + "@" + attr_option(options.border_attr)
-		+ layout_codes() + "@BOX:" + options.box + "@\r\n";
-	if(options.title)
-		text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
-	for(i = 0; i < items.length; i++) {
-		text += attr_option(options.item_attr) + "@BAR:" + items[i].key + "@ "
-			+ aligned_item(lines[i], width) + " @BAR@\r\n";
+	text += "@BARATTR:" + options.bar_attr + "@";
+	if(borderless())
+		text += borderless_lines(lines, width);
+	else {
+		// (just before the box: other codes after them would start an indented line)
+		text += attr_option(options.border_attr) + layout_codes() + "@BOX:" + options.box + "@\r\n";
+		if(options.title)
+			text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
+		for(i = 0; i < items.length; i++) {
+			text += attr_option(options.item_attr) + "@BAR:" + items[i].key + "@ "
+				+ aligned_item(lines[i], width) + " @BAR@\r\n";
+		}
+		text += "@BOX:OFF@\r\n\x01n";
 	}
-	text += "@BOX:OFF@\r\n\x01n";
 	if(options.hints && bar.usable() && !hint_row())
 		// (@POS@ displays spaces, over a background, unless the line is laid out)
-		text += (layout_codes() ? "@POS:" + (indent(hint_width()) + 1) : "@RIGHT:" + indent(hint_width()))
+		text += (layout_codes() && !borderless() ? "@POS:" + (indent(hint_width()) + 1) : "@RIGHT:" + indent(hint_width()))
 			+ "@" + hint_field() + "\r\n";
 	return text;
 }
@@ -1378,10 +1430,11 @@ function show_menu()
 	show_background(options.background);
 	// (a wildcard, e.g. "matrix*", is one of the matching files at random)
 	var file = options.menu && (/[*?]/.test(options.menu) || bbs.menu_exists(options.menu));
-	// (the box's top and bottom, the hint and the row that the cursor is left on)
 	var buttons = !file && options.hotkeys && buttons_usable();
 	var grid = buttons && box_row() < 0 ? button_grid(1) : null;
-	show_header(file ? 0 : (grid ? grid.rows + 1 : items.length + 3) + (options.hints && (grid || bar.usable()) ? 1 : 0));
+	// (the menu, its hint and, if it's needed, the row that the cursor is left on)
+	show_header(file ? 0 : (grid ? grid.rows + 1 : menu_height() + (row_below_menu() ? 1 : 0))
+		+ (options.hints && (grid || bar.usable()) ? 1 : 0));
 	menu_box = null;
 	if(buttons && !grid)
 		grid = button_grid(console.current_row + 1);
@@ -1389,14 +1442,18 @@ function show_menu()
 		show_menu_buttons(grid);
 	else if(!file || !bbs.menu(options.menu, P_NOERROR | print_mode(), options)) {
 		// (each item has a space on each side, and the box a border and a space)
-		menu_box = { row: console.current_row + 1, width: items_width() + 6, height: items.length + 2 };
+		menu_box = { row: console.current_row + 1, width: items_width() + 6, height: menu_height() };
 		if(options.hints && bar.usable() && hint_row()) {
 			var row = console.current_row + 1;
 			console.gotoxy(indent(hint_width()) + 1, hint_row());
 			console.putmsg(hint_field());
 			console.gotoxy(1, row);
 		}
-		console.putmsg(menu_text(), print_mode());
+		var last_row = menu_box.row + menu_box.height - (options.hints && bar.usable() && !hint_row() ? 0 : 1);
+		// (on the last row of the screen, a line break would scroll it)
+		console.putmsg(menu_text(), print_mode()
+			| (!row_below_menu() && last_row == console.screen_rows ? P_NOSCROLL : 0));
+		console.attributes = LIGHTGRAY;
 	}
 	console.putmsg(options.footer, print_mode());
 	if(!bar.usable() && !grid)

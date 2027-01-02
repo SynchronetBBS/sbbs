@@ -682,8 +682,20 @@ r = bg({ keys: ["e"], names: ["Good"], options: { background: "bg", form_backgro
 check("form_background: none", [r.drawn.length, r.logins], [1, ["Good"]]);
 r = run({ keys: [], can_move: true, options: { align: "right", margin: "0,2" } }).text;
 check("align right", /@MARGIN:0,2@@BLOCK:RIGHT@@BOX:/.test(r), true);
-// (from modopts.ini, a negative number is a string) 4 items, the box, a hint and the cursor's row
-check("row from the bottom", run({ keys: [], can_move: true, options: { row: "-1" } }).moves[0], [1, 17]);
+// (from modopts.ini, a negative number is a string) 4 items, the box and a hint
+function top_row(options)
+{
+	return run({ keys: [], can_move: true, options: options }).moves[0];
+}
+check("row from the bottom", top_row({ row: "-1" }), [1, 18]);
+check("row from the bottom: without hints", top_row({ row: "-1", hints: false }), [1, 19]);
+check("row from the bottom: a row for the footer", top_row({ row: "-1", footer: "x" }), [1, 17]);
+check("row from the bottom: a row for the prompts, not cleared", top_row({ row: "-1", clear: false }), [1, 17]);
+check("box: NONE has a row for the title only", top_row({ row: "-1", hints: false, box: "none" }), [1, 20]);
+check("box: NONE without a title", top_row({ row: "-1", hints: false, box: "NONE", title: "" }), [1, 21]);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, options: { box: "NONE" } });
+check("box: NONE is for the form only", [/@BOX:NONE@/.test(r.text), /@BOX:NONE:2@/.test(r.text), r.logins], [false, true, ["Good"]]);
+check("box: NONE without a lightbar", /@BOX:NONE@/.test(run({ keys: [], can_move: true, options: { box: "NONE", lightbar: false } }).text), true);
 check("row", run({ keys: [], can_move: true, options: { row: 5 } }).moves[0], [1, 5]);
 r = run({ keys: [], can_move: true, options: { hint_row: "-1" } });
 check("hint_row: on the last row, then back for the box", [r.moves.slice(-2), r.text.indexOf("@HINTHERE") < r.text.indexOf("@BOX:"), /@POS:/.test(r.text)], [[[21, 24], [1, 10]], true, false]);
@@ -708,7 +720,7 @@ function erased(opts)
 	return run(opts).erased;
 }
 check("menu taller than the form: the rest erased", erased({}), [14, 15]);
-check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [17, 18]);
+check("menu taller than the form: from the bottom", erased({ options: { row: "-1" } }), [18, 23]);
 check("menu taller than the form with a checkbox", erased({ logon_options: { fast_logon: true } }), [15]);
 check("menu no taller than the form", erased({ options: { items: "login, hangup" } }), []);
 r = bg({ keys: ["e"], names: ["Good"], fields: [ { cmd: "login", x: 30, y: 2, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 3, width: 40, attr: 15 } ] }
