@@ -7,8 +7,10 @@
 // With no arguments, it lists every file of the user's current directory.
 // Exits with the number of files listed, or -1 if the listing was aborted.
 
-// Options: the [listfiles] section of ctrl/modopts.ini, overridden for one
-// library by [listfiles:lib<N>] and for one directory by [listfiles:<code>]
+// Options: ctrl/modopts/listfiles.ini, overridden for one library by
+// listfiles-lib<N>.ini and for one directory by listfiles-<code>.ini. In place
+// of a file that doesn't exist, the [listfiles], [listfiles:lib<N>] or
+// [listfiles:<code>] section of ctrl/modopts.ini is used
 
 "use strict";
 

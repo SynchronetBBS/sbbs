@@ -7,7 +7,7 @@
 
 require("attr_option.js", "attr_option");
 
-// The [listfiles] options and their defaults, which reproduce the built-in
+// The List Files options and their defaults, which reproduce the built-in
 // file lister's output (except for the colors of the extended description
 // marker and the tagged marker). The color (*_attr) options are attribute
 // letters, as in attr.ini (e.g. "WH4": bright white on blue; converted by

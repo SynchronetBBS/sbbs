@@ -1,5 +1,5 @@
 // matrix.js: which items the login matrix has, what choosing one does and what
-// a typed name does ([matrix] in modopts.ini)
+// a typed name does (ctrl/modopts/matrix.ini)
 
 require("sbbsdefs.js", "SYS_CLOSED");
 

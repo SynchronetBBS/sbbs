@@ -2,10 +2,10 @@
 // Modules->Login) with a lightbar menu, in place of login.js's Login: prompt
 // (a rewrite of the Baja module of the same name)
 
-// Everything the caller sees is set by the [matrix] section of
-// ctrl/modopts.ini, where each option is described. The options of login.js's
-// [login] section (e.g. email_passwords) apply here too, unless they're also
-// set in [matrix].
+// Everything the caller sees is set by ctrl/modopts/matrix.ini, where each
+// option is described (or if there's no such file, the [matrix] section of
+// ctrl/modopts.ini). The options of login.js's [login] section in modopts.ini
+// (e.g. email_passwords) apply here too, unless they're also set for matrix.
 
 // The menu is a display file, text/menu/matrix.* (the "menu" option), with
 // @BAR:<key>@ items (see text/menu/matrixexample.msg), or if there isn't one,

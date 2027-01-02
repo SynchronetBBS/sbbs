@@ -11,8 +11,8 @@
 // Exits with 0 when it displayed the information; otherwise (e.g. the file
 // has since been removed) the Terminal Server displays it instead.
 
-// The highlight color is the List Files module's found_attr option (the
-// [listfiles] sections of ctrl/modopts.ini), by default bright yellow.
+// The highlight color is the List Files module's found_attr option (see
+// ctrl/modopts/listfiles.ini), by default bright yellow.
 
 "use strict";
 

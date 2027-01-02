@@ -484,7 +484,7 @@
   matrix), where the terminal says it supports mouse reporting. To turn that
   off until the user has logged in, put `@MOUSE:OFF@` in the answer screen
   (`text/answer.msg`) or set `mouse = false` in `modopts.ini` `[login]` (or
-  `[matrix]`, for only the matrix)
+  in `ctrl/modopts/matrix.ini`, for only the matrix)
 - New `@MOUSE:OFF@` code: a display file can turn off the mouse until the
   screen is next cleared (before login: until the user has logged in), e.g. for
   text that users may want to select and copy. `@MOUSE:ON@` ends that early,
@@ -2074,7 +2074,7 @@
 - The login matrix, a login module with a lightbar menu (existing user, new
   user, guest, disconnect), is now JavaScript (`matrix.js`). Its items, their
   keys, text, hints and access requirements, the colors and the box are set in
-  `modopts.ini` `[matrix]`, as are items of your own; a display file
+  `ctrl/modopts/matrix.ini`, as are items of your own; a display file
   (`text/menu/matrix.*`; `matrixexample.msg` is a start) can replace the whole
   menu, and a picture (`background`: a `.sixel` image where supported, or a
   `.bin`, `.ans` or `.msg` file) can be displayed behind it and the login
@@ -2085,7 +2085,9 @@
   background music or sounds (`music`) on terminals that can play them. The
   login ID and password are entered in a box too (`form = false` for the
   usual prompts), with a "Fast logon" checkbox when `fast_logon` is enabled in
-  `[logon]`. To use it, set SCFG->System->Loadable Modules->Login to `matrix`
+  `[logon]`. To use it, set SCFG->System->Loadable Modules->Login to `matrix`.
+  If `modopts.ini` already has a `[matrix]` section, move its settings to the
+  new file: the section isn't read while that file exists
 - The Baja FTP client (`ftp.src`/`ftp.bin`) has been ported to JavaScript
   as `ftpclient.js` (the new name avoids shadowing the `load/ftp.js`
   library for scripts that `require('ftp.js')`); sysops with an external
@@ -2189,14 +2191,16 @@
   Loadable Modules->List Files) that looks like the built-in file lister
   by default and is customizable without code changes: header and footer
   menu files per directory, per library or for all, an @-code template
-  for each file's line, and `modopts.ini` `[listfiles]` options (issue
+  for each file's line, and options in `ctrl/modopts/listfiles.ini` (issue
   #1353). With batch flagging on an ANSI or PETSCII terminal, the listing
   is interactive: a lightbar that scrolls, PgUp/PgDn, Space or a
   double-click to tag files, and command keys that Left/Right/Enter
   select (`@BAR` items); `style = lightbar` lays it out like
   msglist.js, with a preview pane of the current file's information and
   key tips (Left/Right/Enter select one, `[Next]` first).
-  What a file search found is highlighted in the descriptions
+  What a file search found is highlighted in the descriptions.
+  Move the settings of an existing `[listfiles]` section in `modopts.ini` to
+  the new file: the section isn't read while that file exists
 - New: `extfileinfo.js`: an Ext File Info loadable module (SCFG->System->
   Loadable Modules->Ext File Info) that shows a file's extended
   information as the built-in display does, with what a file search found
