@@ -237,8 +237,10 @@ function put(path, rec)
 		// auxdata.  Naming both costs nothing on a build that needs neither.
 		if (file.desc !== undefined)
 			props.desc = file.desc;
-		if (file.extdesc !== undefined)
-			props.extdesc = file.extdesc;
+		// An update() that leaves a file with no extended description tries to
+		// import a DIZ, which can run an external extractor: name it even when
+		// there is none.
+		props.extdesc = file.extdesc || "";
 		return fb.update(name, props) === true;
 	} finally {
 		fb.close();
