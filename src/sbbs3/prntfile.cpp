@@ -655,8 +655,11 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		sync();
 		rioctl(IOSM | ABORT);
 	}
-	if (rip)
+	if (rip) {  // may have set a text window, and its commands were counted as displayed text
+		term->row_known = false;    // until find_cursor()
 		term->getdims();
+		term->find_cursor();
+	}
 	console = savcon;
 
 	return true;
