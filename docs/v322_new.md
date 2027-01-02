@@ -2233,6 +2233,8 @@
 - `chksetup.js` warns when an FSEditor or SlyEdit message editor isn't
   configured to Record Terminal Width, so its messages lack the Columns
   header field used to re-word-wrap text for other terminal widths
+- `chksetup.js` warns when a `ctrl/modopts/*.ini` file masks a section of
+  `ctrl/modopts.ini`
 - `delfiles.js` locks the file base during deletion to prevent
   FTP-upload contention
 - `delfiles.js` treats a file already missing from disk as deleted and

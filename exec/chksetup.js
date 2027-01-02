@@ -2,7 +2,7 @@
 // @format.tab-size 4
 
 "use strict";
-var REVISION = '1.22';
+var REVISION = '1.23';
 require("http.js", 'HTTPRequest');
 require("sbbsdefs.js", 'USER_DELETED');
 require("smbdefs.js", 'SMB_HYPERALLOC');
@@ -454,6 +454,31 @@ var tests = {
 			if(file.iniGetValue("tcp", "RCVBUF"))
 				output.push(file.name + " has [tcp] RCVBUF set");
 			file.close();
+		}
+		return output;
+	},
+
+	// When a module has a ctrl/modopts/<module>.ini file, modopts.js reads only
+	// that file, ignoring the module's section(s) of modopts.ini
+	check_modopts: function(options)
+	{
+		var output = [];
+		var file = new File(file_cfgname(system.ctrl_dir, "modopts.ini"));
+		if(!file.open("r"))
+			return output;
+		var sections = file.iniGetSections();
+		file.close();
+		for(var i = 0; i < sections.length; i++) {
+			// [module:lang=x] and [module:charset=x] are variants of [module]
+			var modname = sections[i].replace(/:(lang|charset)=.*$/i, "");
+			// Must match the filename derivation in modopts.js
+			var fname = "modopts/" + modname.toLowerCase().replace(":", "-").replace(" ", "_") + ".ini";
+			var mod_file = new File(system.ctrl_dir + fname);
+			if(!mod_file.open("r"))
+				continue;
+			mod_file.close();
+			output.push(format("%s (or included file) section [%s] is masked (ignored) due to %s"
+				, file_getname(file.name), sections[i], fname));
 		}
 		return output;
 	}
