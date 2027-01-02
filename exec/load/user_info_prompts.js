@@ -127,8 +127,10 @@ function get_lang(user)
 	// No yes/no question first: the list names each language in that language
 	while (bbs.online) {
 		console.line_counter = 0; // the list's clear screen needn't pause first
-		lang.select(user);
-		if (console.aborted) {
+		var chosen = lang.select(user);
+		if (!bbs.online)
+			return;
+		if (!chosen || console.aborted) { // Quit isn't a choice of the default
 			ask_to_cancel();
 			continue;
 		}
