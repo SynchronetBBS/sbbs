@@ -2087,9 +2087,10 @@
   for an ARS (e.g. `[RIP]`), and RIP terminals can be set to 25 or 43 rows of
   text (`text_rows`) and have buttons to click (`buttons`). The menu and
   login box can be placed in any corner (`align`, `row`, `margin`), within
-  the first 80 columns of a wider screen (`cols80`), with their hints on a
-  row of your choice (`hint_row`) and the terminal's colors adjusted to match
-  the picture (`palette`), and can fade in and out (`fade_in`, `fade_out`),
+  the first 80 columns of a wider screen (`cols80`), with the items' text at
+  the left, center or right of the box (`item_align`), their hints on a row
+  of your choice (`hint_row`) and the terminal's colors adjusted to match the
+  picture (`palette`), and can fade in and out (`fade_in`, `fade_out`),
   with background music or sounds (`music`) on terminals that can play them.
   The login ID and password are entered in a box too (`form = false` for the
   usual prompts), with a "Fast logon" checkbox when `fast_logon` is enabled

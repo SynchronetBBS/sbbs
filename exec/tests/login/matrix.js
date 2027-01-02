@@ -741,6 +741,22 @@ check("cols80: image, unknown font", beside("\x1b[6;0;0t", { align: "right", mar
 check("cols80: not an image", beside("\x1b[6;20;10t", { align: "right", margin: "0,2" }, "/text/menu/bg.bin"), "@MARGIN:0,2@");
 check("align left", /@BLOCK:LEFT@/.test(run({ keys: [], options: { align: "left" } }).text), true);
 check("align default", /@BLOCK/.test(run({ keys: [] }).text), false);
+
+// The items' text within the box
+function item_rows(align, usable)
+{
+	var opts = { items: "login, hangup", login_text: "Existing", hangup_text: "Bye" };
+	if (align !== undefined)
+		opts.item_align = align;
+	return run({ keys: [], usable: usable, options: opts }).text.match(/@BAR:.@.*?@BAR@/g).map(function (row) {
+		return row.replace(/@BAR(:.)?@/g, "").replace(/\x01./g, "");
+	});
+}
+check("item_align default", item_rows(), [" Existing ", " Bye      "]);
+check("item_align left", item_rows("left"), [" Existing ", " Bye      "]);
+check("item_align center", item_rows("center"), [" Existing ", "   Bye    "]);
+check("item_align right", item_rows("RIGHT"), [" Existing ", "      Bye "]);
+check("item_align without a lightbar: not used", item_rows("center", false), item_rows("left", false));
 check("margin", /@MARGIN:30,0@/.test(run({ keys: [], options: { margin: "30,0" } }).text), true);
 check("margin: too wide for the screen", /@MARGIN/.test(run({ keys: [], options: { margin: 30 } }).text), false);
 

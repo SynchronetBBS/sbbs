@@ -59,6 +59,7 @@ function load_options()
 		border_attr: "HY4",
 		title_attr: "HY4",
 		item_attr: "HW4",
+		item_align: "left",
 		key_attr: "HC4",
 		bar_attr: "B7",
 		hint_attr: "HB",
@@ -1284,6 +1285,26 @@ function items_width()
 	return width;
 }
 
+// An item's text with the spaces that place it in the box ("item_align" option),
+// if it's a lightbar: the keys of a plain list stay in a column
+function aligned_item(text, width)
+{
+	var room = width - text_width(text);
+	var left = 0;
+
+	if(bar.usable()) {
+		switch(String(options.item_align).toLowerCase()) {
+			case "center":
+				left = Math.floor(room / 2);
+				break;
+			case "right":
+				left = room;
+				break;
+		}
+	}
+	return format("%*s", left, "") + text + format("%*s", room - left, "");
+}
+
 // The menu, as the display file it could be
 function menu_text()
 {
@@ -1303,9 +1324,8 @@ function menu_text()
 	if(options.title)
 		text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
 	for(i = 0; i < items.length; i++) {
-		text += attr_option(options.item_attr) + "@BAR:" + items[i].key + "@ " + lines[i]
-			+ format("%*s", width - text_width(lines[i]) + 1, "")
-			+ "@BAR@\r\n";
+		text += attr_option(options.item_attr) + "@BAR:" + items[i].key + "@ "
+			+ aligned_item(lines[i], width) + " @BAR@\r\n";
 	}
 	text += "@BOX:OFF@\r\n\x01n";
 	if(options.hints && bar.usable() && !hint_row())
