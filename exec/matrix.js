@@ -1775,16 +1775,15 @@ function form_label_width()
 
 function form_field_width()
 {
-	var width = parseInt(options.form_width, 10);
-
 	// (less the box's sides and padding, and the space after the label)
-	width = width > 0 ? Math.max(min_field_width(), width - form_label_width() - 7) : LEN_PASS;
+	var width = Math.max(min_field_width(), (parseInt(options.form_width, 10) || 0) - form_label_width() - 7);
 	// (and the last column)
 	return Math.max(1, Math.min(width, area().width - form_label_width() - 8));
 }
 
-// The narrowest fields that the form_width option can set: for the longest login
-// ID, and what's below the fields: the checkbox, and between buttons, if any
+// The width of the fields, unless the form_width option makes them wider: for the
+// longest login ID (a longer password scrolls), and what's below the fields: the
+// checkbox, and between buttons, if any
 function min_field_width()
 {
 	var fast = options.form_fast ? text_width(options.form_fast) + 4 : 0;
