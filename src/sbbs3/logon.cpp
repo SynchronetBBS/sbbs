@@ -186,9 +186,6 @@ bool sbbs_t::logon_process()
 		useron.misc |= (AUTOTERM | (autoterm & ~NO_EXASCII));
 	}
 
-	if (!chk_ar(cfg.shell[useron.shell]->ar, &useron, &client))
-		set_default_shell();
-
 	logon_ml = useron.level;
 	logontime = time(NULL);
 	starttime = logontime;
@@ -315,6 +312,10 @@ bool sbbs_t::logon_process()
 	sys_status |= SS_USERON;          /* moved from further down */
 	// Needs to be called after SS_USERON is set
 	update_nodeterm();
+
+	// The terminal flags don't reflect the user's settings (e.g. COLOR) until now
+	if (!chk_ar(cfg.shell[useron.shell]->ar, &useron, &client))
+		set_default_shell();
 
 	mqtt_user_login(mqtt, &client);
 
