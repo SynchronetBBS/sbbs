@@ -58,6 +58,25 @@ function lib_link(dir)
 	return lib.description.link(file_area.web_vpath_prefix + lib.vdir + "/");
 }
 
+/* A visitor who has not logged in is shown only what anyone may access:
+   offer a login when that left something out (of the library, if given).
+   The link is always to the root, since a browser may send its credentials
+   only for the path it was asked for them at, and what's below that. */
+function login_link(lib)
+{
+	if(user.number)
+		return;
+	for(var d in file_area.dir) {
+		var dir = file_area.dir[d];
+		if(lib !== undefined && dir.lib_name != lib)
+			continue;
+		if(!dir.can_access) {
+			writeln('<p><a rel="nofollow" href="' + file_area.web_vpath_prefix + '?login">Log in to see more</a>');
+			return;
+		}
+	}
+}
+
 var sorting_description = {
 	"NAME_AI": "Name ascending",
 	"NAME_DI": "Name descending",
@@ -184,6 +203,7 @@ function lib_index(lib)
 		write(dir_icon + " " + dir.name.bold().link(dir.vdir + "/") + "<br />");
 	}
 	writeln("</ul>");
+	login_link(lib);
 }
 
 function get_dir_desc(vpath)
@@ -191,7 +211,7 @@ function get_dir_desc(vpath)
 	for(var i in file_area.dir) {
 		var dir = file_area.dir[i];
 		if((file_area.web_vpath_prefix + dir.vpath).toLowerCase() == vpath.toLowerCase())
-			return dir.description;
+			return dir.can_access ? dir.description : null;
 	}
 	return null;
 }
@@ -201,7 +221,7 @@ function shortcuts()
 {
 	var dir = {};
 	for(var i in file_area.dir) {
-		if(file_area.dir[i].vshortcut)
+		if(file_area.dir[i].vshortcut && file_area.dir[i].can_access)
 			dir['/' + file_area.dir[i].vshortcut + '/'] = file_area.dir[i].description;
 	}
 	var file = new File(system.ctrl_dir + "web_alias.ini");
@@ -414,6 +434,7 @@ function root_index()
 		write(lib_icon + " " + lib.description.bold().link(lib.vdir + "/")+ "<br />");
 	}
 	writeln("</ul>");
+	login_link();
 }
 
 // Crawler guard (stopgap): the per-file ?view= path renders archive listings

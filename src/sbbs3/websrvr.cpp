@@ -308,6 +308,7 @@ struct http_session_t {
 	time_t logon_time;
 	char username[LEN_NAME + 1];
 	int last_js_user_num;
+	bool js_file_area_limited;      /* JS file_area reflects the access of an unauthenticated user */
 	char redir_req[MAX_REQUEST_LINE + 1];
 
 	/* JavaScript parameters */
@@ -1851,14 +1852,20 @@ void http_logoff(http_session_t* session, SOCKET socket, int line)
 bool http_checkuser(http_session_t * session)
 {
 	if (session->req.dynamic == IS_SSJS) {
-		if (session->last_js_user_num == session->user.number)
+		// With no user, the JS area objects grant access to everything: a file area
+		// index must only be told of what an unauthenticated user (#0) can access
+		bool limit_file_area = session->user.number == 0 && session->parsed_vpath != PARSED_VPATH_NONE;
+		if (session->last_js_user_num == session->user.number && session->js_file_area_limited == limit_file_area)
 			return true;
 		lprintf(LOG_DEBUG, "%04d %-5s [%s] JavaScript: Initializing User Objects"
 			, session->socket, session->client.protocol, session->host_ip);
 		JS_BEGINREQUEST(session->js_cx);
 		if (!js_CreateUserObjects(session->js_cx, session->js_glob, &scfg, session->user.number > 0 ? (&session->user) : NULL
 			                        , &session->client
-			                        , startup->file_vpath_prefix, session->subscan /* subscan */, &mqtt)) {
+			                        , startup->file_vpath_prefix, session->subscan /* subscan */, &mqtt)
+		    || (limit_file_area
+		        && js_CreateFileAreaObject(session->js_cx, session->js_glob, &scfg, &session->user, &session->client
+		                                   , startup->file_vpath_prefix) == NULL)) {
 			JS_ENDREQUEST(session->js_cx);
 			errprintf(LOG_ERR, WHERE, "%04d %-5s [%s] !JavaScript ERROR creating user objects"
 				, session->socket, session->client.protocol, session->host_ip);
@@ -1867,6 +1874,7 @@ bool http_checkuser(http_session_t * session)
 		}
 		JS_ENDREQUEST(session->js_cx);
 		session->last_js_user_num = session->user.number;
+		session->js_file_area_limited = limit_file_area;
 	}
 	return true;
 }
@@ -2135,6 +2143,32 @@ static bool check_file_download(http_session_t * session, uint* reason)
 	return user_can_download(&scfg, session->file.dir, &session->user, &session->client, reason);
 }
 
+// Did the client ask to log in (a "login" key in the query string)?
+static bool login_requested(http_session_t * session)
+{
+	const char* p = session->req.query_str;
+
+	while (*p != '\0') {
+		size_t len = strcspn(p, "&");
+		if (strcspn(p, "=&") == 5 && strncmp(p, "login", 5) == 0)
+			return true;
+		p += len;
+		if (*p == '&')
+			p++;
+	}
+	return false;
+}
+
+// Can the (unauthenticated) user access any file library?
+static bool can_access_any_lib(http_session_t * session)
+{
+	for (int i = 0; i < scfg.total_libs; i++) {
+		if (user_can_access_lib(&scfg, i, &session->user, &session->client))
+			return true;
+	}
+	return scfg.total_libs < 1; // Nothing to log in for
+}
+
 static bool check_access(http_session_t * session)
 {
 	uchar *   ar;
@@ -2171,6 +2205,9 @@ static bool check_access(http_session_t * session)
 			return false;
 		}
 		if (session->user.number == 0) {
+			if (session->parsed_vpath != PARSED_VPATH_NONE && session->parsed_vpath != PARSED_VPATH_FULL
+			    && login_requested(session))
+				return false;
 			switch (session->parsed_vpath) {
 				case PARSED_VPATH_FULL:
 				{
@@ -2182,10 +2219,11 @@ static bool check_access(http_session_t * session)
 					        , reason + 1, session->req.request_line);
 					return false;
 				}
+				// The index script lists only what the user can access
 				case PARSED_VPATH_ROOT:
-					return user_can_access_all_libs(&scfg, &session->user, &session->client);
+					return can_access_any_lib(session);
 				case PARSED_VPATH_LIB:
-					return user_can_access_all_dirs(&scfg, session->libnum, &session->user, &session->client);
+					return user_can_access_lib(&scfg, session->libnum, &session->user, &session->client);
 				case PARSED_VPATH_DIR:
 					return user_can_access_dir(&scfg, session->file.dir, &session->user, &session->client);
 				default:

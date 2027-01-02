@@ -1106,6 +1106,12 @@
   now sent with `X-Content-Type-Options: nosniff` and, except PDFs,
   `Content-Security-Policy: sandbox`, so an uploaded HTML or SVG file
   opens as an isolated document and not as a page of the site
+- File area listings (`FileVPathPrefix`) can be browsed without logging in:
+  a visitor is shown the libraries and directories open to everyone, and a
+  "Log in to see more" link when there are others, where one restricted
+  directory used to make the whole list ask for a password. Adding `?login`
+  to a listing's URL asks for the password; restricted directories and
+  downloads still do too (issue #1399)
 - Fix: on a kept-alive connection, a script run for an unauthenticated
   request could see the `user` of an earlier, authenticated one
 - New `ctrl/web_block.ini` refuses requests (403) by request-header
