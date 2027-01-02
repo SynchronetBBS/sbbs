@@ -312,6 +312,9 @@ bool sbbs_t::getuseron(int line, const char* function, const char *source, uint 
 	int    retval = getuserdat(&cfg, &user);
 	if (retval == USER_SUCCESS) {
 		useron = user;
+		// The fallback from a shell the user can't access isn't saved, so was just lost
+		if ((sys_status & SS_USERON) && !chk_ar(cfg.shell[useron.shell]->ar, &useron, &client))
+			set_default_shell();
 		return true;
 	}
 	char str[128];

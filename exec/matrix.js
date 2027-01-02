@@ -1251,14 +1251,17 @@ function hint_field()
 // Display a line of text below the form
 function show_line(str)
 {
-	if(!layout_codes() && options.cols80 !== true) {
+	// (on the last row of the screen, a line break would scroll it)
+	var at_end = console.can_move && console.current_row + 1 >= console.screen_rows;
+	if(!layout_codes() && options.cols80 !== true && !at_end) {
 		console.center(str);
 		return;
 	}
 	console.creturn();
 	console.right(indent(text_width(str)));
 	console.print(str);
-	console.newline();
+	if(!at_end)
+		console.newline();
 }
 
 // The items this caller may choose, in the order they're listed
@@ -1403,10 +1406,10 @@ function borderless_width()
 	return Math.max(items_width() + 6, options.title ? text_width(box_title()) + 10 : 0);
 }
 
-// The title and the items of a menu without a border
-function borderless_lines(lines, width)
+// A box without a border: its title, if any, and its 'lines' (the text and width
+// of each), 'margin' columns from its left edge
+function borderless_lines(lines, box_width, margin)
 {
-	var box_width = borderless_width();
 	var left = indent(box_width);
 	// (@RIGHT@ leaves a background as it is)
 	var start = (left ? "@RIGHT:" + left + "@" : "") + attr_option(options.border_attr);
@@ -1418,10 +1421,9 @@ function borderless_lines(lines, width)
 		text += start + format("%*s", Math.floor(room / 2), "") + attr_option(options.title_attr) + title
 			+ attr_option(options.border_attr) + format("%*s", Math.ceil(room / 2), "") + "\x01n\r\n";
 	}
-	for(var i = 0; i < items.length; i++) {
-		text += start + "  " + attr_option(options.item_attr) + "@BAR:" + items[i].key + "@ "
-			+ aligned_item(lines[i], width) + " @BAR@" + attr_option(options.border_attr)
-			+ format("%*s", box_width - width - 4, "") + "\x01n\r\n";
+	for(var i = 0; i < lines.length; i++) {
+		text += start + format("%*s", margin, "") + lines[i].text + attr_option(options.border_attr)
+			+ format("%*s", box_width - margin - lines[i].width, "") + "\x01n\r\n";
 	}
 	return text;
 }
@@ -1453,7 +1455,10 @@ function menu_text()
 	}
 	text += "@BARATTR:" + options.bar_attr + "@";
 	if(borderless())
-		text += borderless_lines(lines, width);
+		text += borderless_lines(items.map(function (item, i) {
+			return { text: attr_option(options.item_attr) + "@BAR:" + item.key + "@ " + aligned_item(lines[i], width) + " @BAR@"
+				, width: width + 2 };
+		}), borderless_width(), 2);
 	else {
 		// (just before the box: other codes after them would start an indented line)
 		text += attr_option(options.border_attr) + layout_codes() + "@BOX:" + options.box + "@\r\n";
@@ -1596,10 +1601,10 @@ function form_covers_menu(item)
 		row = bottom_row(form_rows());
 	else if(row == menu_row)	// (0: below the header, as the menu is)
 		row = menu_box.row;
+	var end = row + form_height();
 	placing_form = false;
 	if(left > menu_left || left + width < menu_left + menu_width || row < 1)
 		return null;
-	var end = row + form_rows() - 2;
 	var menu_end = menu_box.row + menu_box.height;
 	if(row <= menu_box.row && end >= menu_end)
 		return [];
@@ -1726,12 +1731,33 @@ function form_usable()
 	return options.form !== false && !options.legacy_prompts && !!console.can_move;
 }
 
-// The form's box, with the line below it and the row that the cursor is left on
+// The rows of the form's box
+function form_height()
+{
+	if(buttons_usable())
+		return Math.ceil(panel_size(box_row()).height / cell_height());
+	return (form_has_checkbox() ? 3 : 2) + (form_borderless() ? (options.title ? 1 : 0) : 2);
+}
+
+// As for the menu, box = NONE doesn't take rows for a border
+function form_borderless()
+{
+	return String(options.box).toUpperCase() == "NONE" && form_borderless_width() < area().width;
+}
+
+function form_borderless_width()
+{
+	return Math.max(form_width(), options.title ? text_width(box_title()) + 10 : 0);
+}
+
+// The form's box, with the row below it if something can be displayed there: the
+// hint, or an error message (and below buttons, the row the cursor is left on)
 function form_rows()
 {
 	if(buttons_usable())
-		return Math.ceil(panel_size(box_row()).height / cell_height()) + 2;
-	return form_has_checkbox() ? 7 : 6;
+		return form_height() + 2;
+	var hint = options.form_hint || (form_has_checkbox() && options.form_fast_hint);
+	return form_height() + ((hint && !hint_row()) || !error_row_field() ? 1 : 0);
 }
 
 // (not for a display file, which has one or not)
@@ -1768,20 +1794,25 @@ function form_text()
 	var names = ["login", "password"];
 	var label_width = form_label_width();
 	var width = form_field_width();
-	var text = attr_option(options.border_attr) + layout_codes() + "@BOX:" + options.box + ":2@\r\n";
-
-	if(options.title)
-		text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
-	for(var i = 0; i < names.length; i++) {
-		var label = options["form_" + names[i]];
-		text += attr_option(options.item_attr) + label
+	var lines = names.map(function (name) {
+		var label = options["form_" + name];
+		return { text: attr_option(options.item_attr) + label
 			+ format("%*s", label_width - text_width(label) + 1, "")
-			+ attr_option(options.form_field_attr) + "@BAR:" + names[i] + "@"
-			+ format("%*s", width, "") + "@BAR@" + attr_option(options.item_attr) + "\r\n";
-	}
+			+ attr_option(options.form_field_attr) + "@BAR:" + name + "@"
+			+ format("%*s", width, "") + "@BAR@" + attr_option(options.item_attr)
+			, width: label_width + 1 + width };
+	});
+
 	if(form_has_checkbox())
-		text += format("%*s", label_width + 1, "") + "@BAR:fast@[ ] " + options.form_fast + "@BAR@\r\n";
-	return text + "@BOX:OFF@\r\n\x01n";
+		lines.push({ text: attr_option(options.item_attr) + format("%*s", label_width + 1, "")
+			+ "@BAR:fast@[ ] " + options.form_fast + "@BAR@"
+			, width: label_width + 5 + text_width(options.form_fast) });
+	if(form_borderless())
+		return borderless_lines(lines, form_borderless_width(), 3);
+	return attr_option(options.border_attr) + layout_codes() + "@BOX:" + options.box + ":2@\r\n"
+		+ (options.title ? "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n" : "")
+		+ lines.map(function (line) { return line.text + "\r\n"; }).join("")
+		+ "@BOX:OFF@\r\n\x01n";
 }
 
 // The form's message field when it's to be on a row of its own, or null
@@ -1807,14 +1838,17 @@ function show_form(text)
 		return form;
 	if(text === undefined)
 		show_file(options.form_menu);
-	else
-		console.putmsg(text, print_mode());
-	if(console.current_column > 0)
+	else {
+		// (on the last row of the screen, a line break would scroll it)
+		var at_end = console.can_move && console.current_row + form_height() == console.screen_rows;
+		console.putmsg(text, print_mode() | (at_end ? P_NOSCROLL : 0));
+	}
+	if(console.current_column > 0 && !at_end)
 		console.newline();
 	var fields = console.bars;
 	for(var i = 0; i < fields.length; i++)
 		form[fields[i].cmd] = { x: fields[i].x, y: fields[i].y, width: fields[i].width, attr: fields[i].attr };
-	form.below = console.current_row + 1;
+	form.below = at_end ? console.screen_rows + 1 : console.current_row + 1;
 	console.clear_hotspots();	// the fields aren't for clicking
 	console.line_counter = 0;
 	if(!form.login || !form.password)
@@ -1825,7 +1859,7 @@ function show_form(text)
 	if(form.fast) {
 		show_checkbox(form.fast);
 		console.attributes = LIGHTGRAY;
-		console.gotoxy(1, form.below);
+		console.gotoxy(1, Math.min(form.below, console.screen_rows));
 		// Ctrl-R makes getstr() return, with what's been typed so far
 		console.add_hotspot("\x12", /* hungry: */false, form.fast.x - 1, form.fast.x + form.fast.width - 2, form.fast.y - 1);
 	}
@@ -1906,9 +1940,25 @@ function goto_field(field)
 function goto_below(form, keep)
 {
 	console.attributes = LIGHTGRAY;
-	console.gotoxy(1, form.below);
-	if(!keep)
+	console.gotoxy(1, Math.min(form.below, console.screen_rows));
+	if(form.below > console.screen_rows)
+		console.newline();
+	else if(!keep)
 		console.print("\x01J");
+}
+
+// Make room for a question about a failed login: if there isn't any below the
+// form, on a clear screen, with the error message that it's about
+function make_room(form, message)
+{
+	if(options.clear === false || form.below + 2 <= console.screen_rows) {
+		if(form.message)
+			goto_below(form);
+		return;
+	}
+	clear_screen();
+	other_text = true;
+	show_line(attr_option(options.form_error_attr) + message + "\x01n");
 }
 
 // Go to the form's message field, erasing what's in it
@@ -2082,7 +2132,7 @@ function change_form_hint(form, text)
 {
 	if(!options.form_fast_hint || message_shown)
 		return;
-	console.gotoxy(1, form.below);
+	console.gotoxy(1, Math.min(form.below, console.screen_rows));
 	display_form_hint(text);
 }
 
@@ -2249,7 +2299,7 @@ function form_login(supplied_name)
 	else
 		show_line(attr_option(options.form_error_attr) + result + "\x01n");
 	// (a question about the failed login needs more room than the message field)
-	switch(handle_failed_login(str, options, form.message ? function() { goto_below(form); } : undefined)) {
+	switch(handle_failed_login(str, options, function() { make_room(form, result); })) {
 		case "newuser":
 			logged_in();
 			break;
