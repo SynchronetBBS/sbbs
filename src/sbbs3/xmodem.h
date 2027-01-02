@@ -40,6 +40,7 @@ typedef struct {
 	void* cbdata;
 	long* mode;
 	BOOL cancelled;
+	BOOL remote_cancel;         /* canceled by the other end */
 	BOOL crc_mode_supported;        /* for send */
 	BOOL g_mode_supported;          /* for send */
 	unsigned block_size;

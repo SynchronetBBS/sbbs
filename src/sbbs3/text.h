@@ -1062,6 +1062,10 @@ enum text {
 	,ChatChanLstFmtNoCost
 	,ChatChanLstJoinHint
 	,ActionWordsAreNow
+	,TransferFailed
+	,TransferCanceled
+	,TransferNotStarted
+	,TransferSkipped
 
 	,TOTAL_TEXT
 };

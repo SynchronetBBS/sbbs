@@ -1196,13 +1196,14 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 					error = protocol(cfg.prot[i], XFER_DOWNLOAD, path, nulstr, /* cd: */ false, /* autohangup: */ true, &elapsed);
 					if (cfg.dir[f->dir]->misc & DIR_TFREE)
 						starttime += elapsed;
-					if (checkprotresult(cfg.prot[i], error, f)) {
+					bool sent = checkprotresult(cfg.prot[i], error, f);
+					if (sent) {
 						downloadedfile(f, elapsed);
 						downloadedbytes(f->size, elapsed);
 					} else
 						notdownloaded(f->size, elapsed);
 					delfiles(cfg.temp_dir, ALLFILES);
-					autohangup();
+					autohangup(sent);
 				}
 			}
 		}

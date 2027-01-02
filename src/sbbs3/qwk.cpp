@@ -462,7 +462,9 @@ bool sbbs_t::qwk_download()
 				sent = checkprotresult(cfg.prot[prot], error, fname);
 				if (sent)
 					qwk_success(msgcnt, 0, 0);
-				autohangup();
+				else
+					llprintf(LOG_NOTICE, "D!", "attempted to download QWK packet%s", xfer_detail);
+				autohangup(sent);
 			}
 		}
 	}
@@ -511,7 +513,9 @@ bool sbbs_t::qwk_upload()
 		getusrdirs();
 		if (useron.rest & UREST_QWK_NODE)
 			getusrsubs();
-		result = unpack_rep();
+		result = unpack_rep(); // calls autohangup() itself, if it gets that far
+		if (!result)
+			autohangup(/* success: */ false);
 	}
 	if (!fmutex_close(&lock))
 		errormsg(WHERE, ERR_REMOVE, lock.name, 0);

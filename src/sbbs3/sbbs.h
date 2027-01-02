@@ -1134,9 +1134,21 @@ public:
 	int		protocol(prot_t* prot, enum XFER_TYPE, const char *fpath, const char *fspec, bool cd, bool autohangup=true, time_t* elapsed=NULL);
 	const char*	protcmdline(prot_t* prot, enum XFER_TYPE type);
 	void	seqwait(uint devnum);
-	void	autohangup(void);
-	bool	checkdszlog(const char*);
-	bool	checkprotresult(prot_t*, int error, const char* fpath);
+	void	autohangup(bool success = true);
+	enum xfer_result {
+		XFER_SUCCESS,
+		XFER_FAILED,            /* or canceled, or the reason isn't known */
+		XFER_CANCELED,          /* by the receiver */
+		XFER_NOT_STARTED,
+		XFER_SKIPPED,           /* by the receiver */
+		XFER_NOT_ATTEMPTED      /* other files were (the batch ended early) */
+	};
+	char	xfer_detail[40]{};      /* of the last failure, for the log: blank or " (reason)" */
+	enum xfer_result	checkdszlog(const char*);
+	enum xfer_result	checkxfer(prot_t*, int error, const char* fpath);
+	void	xfer_failure_reason(enum xfer_result);
+	void	log_failed_download(file_t*);
+	bool	checkprotresult(prot_t*, int error, const char* fpath, enum xfer_result* result = nullptr);
 	bool	checkprotresult(prot_t*, int error, file_t*);
 	bool	sendfile(file_t*, char prot, bool autohang);
 	bool	sendfile(char* fname, char prot=0, const char* description = NULL, bool autohang=true);
@@ -1172,7 +1184,7 @@ public:
 	bool	create_batchdn_lst(bool native);
 	bool	batch_upload(void);
 	bool	process_batch_upload_queue(void);
-	void	batch_download(int xfrprot);
+	enum xfer_result	batch_download(int xfrprot, int error = 0);
 	bool	start_batch_download(void);
 
 	/* tmp_xfer.cpp */

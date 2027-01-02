@@ -503,7 +503,7 @@ bool sbbs_t::upload(int dirnum, const char* fname)
 				if (!(cfg.dir[dirnum]->misc & DIR_ULTIME)) /* Don't deduct upload time */
 					starttime += elapsed;
 				result = uploadfile(&f, elapsed);
-				autohangup();
+				autohangup(result);
 			}
 		}
 	}
@@ -616,7 +616,7 @@ bool sbbs_t::recvfile(char *fname, char prot, bool autohang, bool* quit)
 	if (i < cfg.total_prots) {
 		if (protocol(cfg.prot[i], XFER_UPLOAD, fname, fname, true, autohang) == 0)
 			result = true;
-		autohangup();
+		autohangup(result);
 	}
 
 	return result;

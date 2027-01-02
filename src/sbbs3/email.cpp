@@ -161,6 +161,7 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 			bprintf(text[FileNBytesReceived], title, u64toac(l, tmp));
 		else {
 			bprintf(text[FileNotReceived], title);
+			autohangup(/* success: */ false);
 			(void)remove(msgpath);
 			return false;
 		}

@@ -223,6 +223,7 @@ int xmodem_get_block(xmodem_t* xm, uchar* block, unsigned expected_block_num)
 					continue;
 				}
 				lprintf(xm, LOG_WARNING, "Block %u: Canceled remotely", expected_block_num);
+				xm->remote_cancel = TRUE;
 				return CAN;
 			default:
 				lprintf(xm, LOG_WARNING, "Block %u: Received %s  Expected SOH, STX, or EOT"
@@ -357,6 +358,7 @@ int xmodem_get_ack(xmodem_t* xm, unsigned tries, unsigned block_num)
 			SLEEP(xm->g_delay);
 			if (getcom(0) == CAN) {
 				lprintf(xm, LOG_WARNING, "Block %u: !Canceled remotely", block_num);
+				xm->remote_cancel = TRUE;
 				xmodem_cancel(xm);
 				return CAN;
 			}
@@ -371,6 +373,7 @@ int xmodem_get_ack(xmodem_t* xm, unsigned tries, unsigned block_num)
 		if (i == CAN) {
 			if (can) {   /* 2 CANs in a row */
 				lprintf(xm, LOG_WARNING, "Block %u: !Canceled remotely", block_num);
+				xm->remote_cancel = TRUE;
 				xmodem_cancel(xm);
 				return CAN;
 			}
@@ -421,6 +424,7 @@ BOOL xmodem_get_mode(xmodem_t* xm)
 			case CAN:
 				if (can) {
 					lprintf(xm, LOG_WARNING, "Canceled remotely");
+					xm->remote_cancel = TRUE;
 					return FALSE;
 				}
 				can = 1;

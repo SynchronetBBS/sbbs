@@ -290,11 +290,13 @@ later, socket I/O mode is preferred (do not use "stdio" mode).
 Optional Initialization File (sexyz.ini)
 ----------------------------------------
 If the file sexyz.ini exists in the same directory as the sexyz executable
-(e.g. C:\sbbs\exec\sexyz.ini), it will be loaded and used to over-ride the
-default operating parameters shown below. Like all Synchronet .ini files,
-you can have a unique .ini file for different local systems by embedding
-the local hostname (sexyz[.host].ini) or platform (sexyz[.platform].ini)
-in the filename. The filenames are *not* case sensitive. Examples:
+(e.g. C:\sbbs\exec\sexyz.ini), or else in the directory specified by the
+SBBSCTRL environment variable (e.g. /sbbs/ctrl/sexyz.ini), it will be loaded
+and used to over-ride the default operating parameters shown below. Like all
+Synchronet .ini files, you can have a unique .ini file for different local
+systems by embedding the local hostname (sexyz[.host].ini) or platform
+(sexyz[.platform].ini) in the filename. The filenames are *not* case
+sensitive. Examples:
 
     C:\sbbs\exec\sexyz.dadscomputer.ini
     C:\sbbs\exec\sexyz.win32.ini
@@ -369,6 +371,12 @@ Example .ini file (with default values given):
     Path=true           ; include full path to filename in log
     Short=false         ; use Micros~1 short path/filename in log (Windows)
     Quotes=false        ; enclose filename in "quotes" (for EleBBS)
+    Reasons=false       ; append the reason for a failed transfer, if known, to
+                        ; the log entry's 'E' code (same as -F):
+                        ;   E:canceled     = by the remote
+                        ;   E:not_started  = no data was transferred
+                        ;   E:disconnected = the connection was lost
+                        ;   E:aborted      = locally (e.g. by a signal)
 
     [SOCKOPTS]          ; See https://wiki.synchro.net/config:sockopts.ini
 

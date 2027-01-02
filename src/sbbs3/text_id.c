@@ -1046,4 +1046,8 @@ const char* const text_id[]={
 	,"ChatChanLstFmtNoCost"
 	,"ChatChanLstJoinHint"
 	,"ActionWordsAreNow"
+	,"TransferFailed"
+	,"TransferCanceled"
+	,"TransferNotStarted"
+	,"TransferSkipped"
 };

@@ -98,6 +98,7 @@ char*       dszlog;
 BOOL        dszlog_path = TRUE;         /* Log complete path to filename	*/
 BOOL        dszlog_short = FALSE;       /* Log Micros~1 short filename		*/
 BOOL        dszlog_quotes = FALSE;      /* Quote filenames in DSZLOG		*/
+BOOL        dszlog_reasons = FALSE;     /* Log reasons for errors in DSZLOG	*/
 int         log_level = LOG_INFO;
 BOOL        use_syslog = FALSE;
 BOOL        lc_filenames = FALSE;
@@ -110,7 +111,7 @@ FILE*       errfp;
 FILE*       statfp;
 FILE*       logfp = NULL;
 
-const char* revision = "3.7";
+const char* revision = "3.8";
 
 SOCKET      sock = INVALID_SOCKET;
 
@@ -1075,6 +1076,23 @@ void zmodem_progress(void* cbdata, int64_t current_pos)
 	}
 }
 
+/* The reason to append to the DSZLOG code ('E') of a failed transfer, if known. */
+/* No white-space: it's part of the first field of the log entry                 */
+static const char* dszlog_reason(BOOL success, uint64_t bytes)
+{
+	if (success || !dszlog_reasons)
+		return "";
+	if (zm.local_abort)
+		return ":aborted";
+	if (!is_connected(NULL))
+		return ":disconnected";
+	if (xm.remote_cancel || zm.cancelled)
+		return ":canceled";
+	if (bytes == 0)
+		return ":not_started";
+	return "";
+}
+
 static int send_files(char** fname, uint fnames)
 {
 	char     size_str[64];
@@ -1179,11 +1197,12 @@ static int send_files(char** fname, uint fnames)
 		/* DSZLOG entry */
 		if (logfp) {
 			lprintf(LOG_DEBUG, "Updating DSZLOG: %s", dszlog);
-			fprintf(logfp, "%c %7" PRId64 " %5u bps %6u cps %3u errors %5u %4u "
+			fprintf(logfp, "%c%s %7" PRId64 " %5u bps %6u cps %3u errors %5u %4u "
 				    "%s -1\n"
 				    , (mode & ZMODEM && zm.file_skipped) ? 's'
 				    : success ? (mode & ZMODEM ? 'z':'S')
 				    : 'E'
+				    , dszlog_reason(success, sent_bytes)
 				    , sent_bytes
 				    , 115200 /* baud */
 				    , cps
@@ -1561,9 +1580,10 @@ static int receive_files(char** fname_list, int fnames)
 
 		if (logfp) {
 			lprintf(LOG_DEBUG, "Updating DSZLOG: %s", dszlog);
-			fprintf(logfp, "%c %6" PRId64 " %5u bps %4" PRId64 " cps %3u errors %5u %4u "
+			fprintf(logfp, "%c%s %6" PRId64 " %5u bps %4" PRId64 " cps %3u errors %5u %4u "
 			        "%s %ld\n"
 			        , success ? (mode & ZMODEM ? 'Z' : 'R') : 'E'
+			        , dszlog_reason(success, file_bytes)
 			        , file_bytes
 			        , 115200 /* baud */
 			        , file_bytes / t
@@ -1638,6 +1658,7 @@ static const char* usage =
 	"         -m# set maximum receive file size to # bytes (default=0, unlimited)\n"
 	"         -l  lowercase received filenames\n"
 	"         -!  to pause after abnormal exit (error)\n"
+	"         -F  log the reasons for failed transfers in DSZLOG\n"
 #ifdef __unix__
 	"         -telnet to enable Telnet mode (the default except in stdio mode)\n"
 #else
@@ -1749,7 +1770,8 @@ int main(int argc, char **argv)
 	xm.log_level = &log_level;
 	zm.log_level = &log_level;
 
-	/* Generate path/sexyz[.host].ini from path/sexyz[.exe] */
+	/* Generate path/sexyz[.host].ini from path/sexyz[.exe], */
+	/* or if there isn't one, $SBBSCTRL/sexyz[.host].ini     */
 	SAFECOPY(str, argv[0]);
 	p = getfname(str);
 	SAFECOPY(fname, p);
@@ -1759,6 +1781,8 @@ int main(int argc, char **argv)
 	SAFECAT(fname, ".ini");
 
 	iniFileName(ini_fname, sizeof(ini_fname), str, fname);
+	if (!fexist(ini_fname) && (p = getenv("SBBSCTRL")) != NULL && *p != 0)
+		iniFileName(ini_fname, sizeof(ini_fname), p, fname);
 	if ((fp = fopen(ini_fname, "r")) != NULL) {
 		fprintf(statfp, "Reading %s\n", ini_fname);
 		ini = iniReadFile(fp);
@@ -1822,6 +1846,7 @@ int main(int argc, char **argv)
 	dszlog_path             = iniGetBool(ini, section, "Path", TRUE);
 	dszlog_short            = iniGetBool(ini, section, "Short", FALSE);
 	dszlog_quotes           = iniGetBool(ini, section, "Quotes", FALSE);
+	dszlog_reasons          = iniGetBool(ini, section, "Reasons", FALSE);
 
 	if (zm.recv_bufsize > 0xffff)
 		zm.recv_bufsize = 0xffff;
@@ -1988,6 +2013,9 @@ int main(int argc, char **argv)
 						break;
 					case 'm':   /* MaxFileSize */
 						max_file_size = parse_byte_count(arg + 1, /* units: */ 1);
+						break;
+					case 'F':   /* Log reasons for failures (not used by lrzsz or DSZ) */
+						dszlog_reasons = TRUE;
 						break;
 					case 'l':   /* Lowercase received filenames */
 						lc_filenames = TRUE;

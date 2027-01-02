@@ -559,7 +559,8 @@ void sbbs_t::download_msg_attachments(smb_t* smb, smbmsg_t* msg, bool del, bool 
 							if (i < cfg.total_prots) {
 								time_t elapsed = 0;
 								int    error = protocol(cfg.prot[i], XFER_DOWNLOAD, fpath, nulstr, /* cid: */ false, /* autohang: */ true, &elapsed);
-								if (checkprotresult(cfg.prot[i], error, fpath)) {
+								bool   sent = checkprotresult(cfg.prot[i], error, fpath);
+								if (sent) {
 									if (del)
 										(void)remove(fpath);
 									logon_dlb += length;  /* Update stats */
@@ -577,8 +578,9 @@ void sbbs_t::download_msg_attachments(smb_t* smb, smbmsg_t* msg, bool del, bool 
 									llprintf("D-"
 									           , "downloaded attached file: %s"
 									           , getfname(fpath));
-								}
-								autohangup();
+								} else
+									llprintf(LOG_NOTICE, "D!", "attempted to download attached file: %s%s", getfname(fpath), xfer_detail);
+								autohangup(sent);
 							}
 						}
 					}

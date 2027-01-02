@@ -1269,3 +1269,8 @@
 "\1h\1c%3u \1n\1c%-25.25s"                                                 1043 ChatChanLstFmtNoCost
 "\1?\1n\1cType \1h/\1w<number>\1n\1c to join a channel.\r\n"               1044 ChatChanLstJoinHint
 "\r\nAction words are now %s\r\n"                                          1045 ActionWordsAreNow
+"\1n\1cThe transfer failed or was canceled.\r\n"                           1046 TransferFailed
+"\1n\1cThe transfer was canceled.\r\n"                                     1047 TransferCanceled
+"\1n\1cThe transfer didn't start. "\                                       1048 TransferNotStarted
+    "Does your terminal support that protocol?\r\n"
+"\1n\1cYour terminal skipped the file: it may already have it.\r\n"        1049 TransferSkipped

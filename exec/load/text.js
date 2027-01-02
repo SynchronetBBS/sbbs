@@ -1052,8 +1052,12 @@ var ChatChanLstUnderlineNoCost=1042;
 var ChatChanLstFmtNoCost=1043;
 var ChatChanLstJoinHint=1044;
 var ActionWordsAreNow=1045;
+var TransferFailed=1046;
+var TransferCanceled=1047;
+var TransferNotStarted=1048;
+var TransferSkipped=1049;
 
-var TOTAL_TEXT=1045;
+var TOTAL_TEXT=1049;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

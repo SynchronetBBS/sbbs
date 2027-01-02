@@ -248,6 +248,7 @@ bool sbbs_t::netmail(const char *into, const char *title, int mode, smb_t* resmb
 			bprintf(text[FileNBytesReceived], fname, ultoac(l, tmp));
 		else {
 			bprintf(text[FileNotReceived], fname);
+			autohangup(/* success: */ false);
 			return false;
 		}
 	}
@@ -1124,6 +1125,7 @@ bool sbbs_t::inetmail(const char *into, const char *subj, int mode, smb_t* resmb
 			bprintf(text[FileNBytesReceived], title, ultoac(l, tmp));
 		else {
 			bprintf(text[FileNotReceived], title);
+			autohangup(/* success: */ false);
 			strListFree(&rcpt_list);
 			(void)remove(msgpath);
 			return false;

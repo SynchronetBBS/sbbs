@@ -651,6 +651,15 @@
   (regression from v3.21e, issue #1234)
 - QWK network nodes are no longer asked "Messages to you only"
   when configuring new-scan for a whole group of sub-boards
+- Failed file transfers (issue #1638):
+  - Users who chose to hang up after the transfer are no longer
+    disconnected when it fails (unless the only files of a batch that
+    weren't sent are ones that the terminal skipped)
+  - A failed download is followed by the reason: canceled, never started,
+    skipped or failed (new `Transfer...` text strings). With sexyz's new
+    `Reasons` setting, the reason is more specific and is logged too
+  - Failed batch, QWK packet and attachment downloads are now logged
+  - Fix: screen pauses could stay off for the rest of the call
 - QWK packet downloads no longer skip messages when the transfer would
   exceed the user's time left, and no longer resend a stale packet after
   a failed transfer
@@ -2773,6 +2782,13 @@
   (and far less CPU) with no change to slower/real-world links,
   where the connection speed dominates either way. Windowed
   (`-w`) and segmented (`-s`) sends are unchanged
+- New `-F` option (or `Reasons=true` in the `[DSZLOG]` section of
+  `sexyz.ini`): adds the reason for a failed transfer to its DSZLOG entry,
+  e.g. `E:canceled` (issue #1638). The new stock `ctrl/sexyz.ini` enables
+  it: if you have your own `sexyz.ini` in `exec`, add the setting to that
+- `sexyz.ini` can now be in the `ctrl` directory (`SBBSCTRL`). One in the
+  executable's directory is used instead, if there is one. On a *nix install
+  with sexyz in e.g. `exec/linux-x64/`, move your `exec/sexyz.ini` to `ctrl`
 - Fixed a hang on windowed (`-w`) ZMODEM sends of files larger
   than 2 GB — the transmit-window and ACK positions were signed
   32-bit and went negative past 2 GB (issue #1196). Validated to

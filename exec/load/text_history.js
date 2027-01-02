@@ -1215,7 +1215,13 @@ var text_history=[
 [1042,"ChatChanLstUnderlineNoCost","3ae3f229",""],
 [1043,"ChatChanLstFmtNoCost","8a27eff4","ds"],
 [1044,"ChatChanLstJoinHint","a250ffda",""],
-[1045,"ActionWordsAreNow","af114a2e","s"]
+[1045,"ActionWordsAreNow","af114a2e","s"],
+[1046,"TransferFailed","066d3a4a",""],
+[1047,"TransferNotStarted","2dadb244"],
+[1047,"TransferCanceled","6a5bcf4b",""],
+[1048,"TransferSkipped","6e6ac863"],
+[1048,"TransferNotStarted","2dadb244",""],
+[1049,"TransferSkipped","6e6ac863",""]
 ];
 
 this;

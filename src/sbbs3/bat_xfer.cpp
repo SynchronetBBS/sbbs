@@ -67,7 +67,7 @@ bool sbbs_t::batch_upload()
 		starttime += elapsed;
 	bool   result = process_batch_upload_queue();
 	delfiles(cfg.temp_dir, ALLFILES);
-	autohangup();
+	autohangup(result);
 	return result;
 }
 
@@ -288,13 +288,12 @@ bool sbbs_t::start_batch_download()
 	putnode_downloading(totalsize);
 	time_t elapsed = 0;
 	error = protocol(cfg.prot[xfrprot], XFER_BATCH_DOWNLOAD, str, list, /* cid: */ false, /* autohang: */ true, &elapsed);
-	if (cfg.prot[xfrprot]->misc & PROT_DSZLOG || !error)
-		batch_download(xfrprot);
+	enum xfer_result result = batch_download(xfrprot, error);
 	if (batdn_total())
 		notdownloaded(totalsize, elapsed);
 	else
 		downloadedbytes(totalsize, elapsed);
-	autohangup();
+	autohangup(result == XFER_SUCCESS || result == XFER_SKIPPED);
 
 	return true;
 }
@@ -509,19 +508,36 @@ bool sbbs_t::process_batch_upload_queue()
 /****************************************************************************/
 /* Processes files that were supposed to be sent from the batch queue       */
 /* xfrprot is -1 if downloading files from within QWK (no DSZLOG)           */
+/* error is the exit code of the protocol driver                            */
+/* Returns the most significant reason that files weren't sent, if any      */
 /****************************************************************************/
-void sbbs_t::batch_download(int xfrprot)
+enum sbbs_t::xfer_result sbbs_t::batch_download(int xfrprot, int error)
 {
 	FILE*      fp = batch_list_open(&cfg, useron.number, XFER_BATCH_DOWNLOAD, /* for_modify: */ true);
 	if (fp == NULL)
-		return;
+		return XFER_FAILED;
 	str_list_t ini = iniReadFile(fp);
 	str_list_t filenames = iniGetSectionList(ini, /* prefix: */ NULL);
+	enum xfer_result failure = XFER_SUCCESS; // the one to tell the user the reason for
 
 	for (size_t i = 0; filenames[i] != NULL; ++i) {
 		char* filename = filenames[i];
+		enum xfer_result result = XFER_SUCCESS;
 		reset_pause();
-		if (xfrprot == -1 || checkprotresult(cfg.prot[xfrprot], 0, filename)) {
+		if (xfrprot != -1 && !checkprotresult(cfg.prot[xfrprot], error, filename, &result)) {
+			if (result == XFER_NOT_ATTEMPTED)
+				SAFECOPY(xfer_detail, " (not attempted)");
+			// What ended the batch matters more than the files skipped before it
+			if (failure == XFER_SUCCESS || failure == XFER_SKIPPED
+			    || (failure == XFER_NOT_ATTEMPTED && result != XFER_SKIPPED))
+				failure = result;
+			file_t f = {{}};
+			if (batch_file_load(&cfg, ini, filename, &f)) {
+				log_failed_download(&f);
+				smb_freefilemem(&f);
+			} else
+				llprintf(LOG_NOTICE, "D!", "attempted to download %s%s", filename, xfer_detail);
+		} else {
 			file_t f = {{}};
 			if (!batch_file_load(&cfg, ini, filename, &f)) {
 				errormsg(WHERE, "loading file", filename, i);
@@ -536,8 +552,10 @@ void sbbs_t::batch_download(int xfrprot)
 	}
 	iniWriteFile(fp, ini);
 	iniCloseFile(fp);
+	xfer_failure_reason(failure);
 	iniFreeStringList(ini);
 	iniFreeStringList(filenames);
+	return failure;
 }
 
 /****************************************************************************/

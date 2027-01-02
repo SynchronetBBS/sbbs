@@ -5537,7 +5537,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	{"send_file",       js_sendfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename [,string protocol] [,string description] [,bool autohang=true]")
 	 , JSDOCSTR("Send specified filename (complete path) to user via user-prompted (or optionally "
 		        "specified) protocol.\\\nThe optional *description* string is used for logging "
-		        "purposes.\\\nWhen *autohang* is `true`, disconnect after transfer based on user's default "
+		        "purposes.\\\nWhen *autohang* is `true`, disconnect after a successful transfer based on user's default "
 		        "setting."
 		        "\\\n*protocol* is the protocol's one-character command key: pass `''` (not `undefined` or "
 		        "`null`) to prompt the user and still give a later argument. *description* is recognized by "
@@ -5547,7 +5547,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	},
 	{"receive_file",    js_recvfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename [,string protocol] [,bool autohang=true]")
 	 , JSDOCSTR("Received specified filename (complete path) from user via user-prompted (or optionally "
-		        "specified) protocol.\\\nWhen *autohang* is `true`, disconnect after transfer based on "
+		        "specified) protocol.\\\nWhen *autohang* is `true`, disconnect after a successful transfer based on "
 		        "user's default setting."
 		        "\\\n*protocol* is the protocol's one-character command key: pass `''` (not `undefined` or "
 		        "`null`) to prompt the user and still give *autohang*."

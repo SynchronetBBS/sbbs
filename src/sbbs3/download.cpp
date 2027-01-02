@@ -30,6 +30,7 @@
 /****************************************************************************/
 void sbbs_t::downloadedfile(file_t* f, time_t elapsed)
 {
+	char  tmp[128];
 	off_t length;
 
 	length = getfilesize(&cfg, f);
@@ -38,9 +39,9 @@ void sbbs_t::downloadedfile(file_t* f, time_t elapsed)
 		logon_dls++;
 	}
 	show_xfer_result(f, length, /* upload: */ false, elapsed);
-	llprintf("D-", "downloaded %s (%" PRId64 " bytes) from %s %s"
+	llprintf("D-", "downloaded %s (%s bytes) from %s %s"
 	         , f->name
-	         , length
+	         , u64toac(length < 0 ? 0 : length, tmp)
 	         , cfg.lib[cfg.dir[f->dir]->lib]->sname
 	         , cfg.dir[f->dir]->sname);
 
@@ -221,8 +222,10 @@ int sbbs_t::protocol(prot_t* prot, enum XFER_TYPE type
 
 /****************************************************************************/
 /* Invokes the timed auto-hangup after transfer routine                     */
+/* To be called after a failed transfer too (with success = false): there's */
+/* no hang-up then, but the pause that protocol() turned off is turned on   */
 /****************************************************************************/
-void sbbs_t::autohangup()
+void sbbs_t::autohangup(bool success)
 {
 	int  a, c;
 	char k;
@@ -233,7 +236,7 @@ void sbbs_t::autohangup()
 	sync();
 	sys_status &= ~SS_PAUSEOFF;       /* turn pause back on */
 	rioctl(IOFI);
-	if (!autohang)
+	if (!autohang || !success)
 		return;
 	reset_pause();
 	bputs(text[Disconnecting]);
@@ -268,20 +271,26 @@ void sbbs_t::autohangup()
 		term->newline();
 }
 
-bool sbbs_t::checkdszlog(const char* fpath)
+/****************************************************************************/
+/* Returns the result of a file's transfer, from the dsz compatible log file */
+/****************************************************************************/
+enum sbbs_t::xfer_result sbbs_t::checkdszlog(const char* fpath)
 {
 	char  path[MAX_PATH + 1];
 	char  rpath[MAX_PATH + 1];
 	char  str[MAX_PATH + 128];
 	char* p;
 	char  code;
+	char  reason[32]; // sexyz can append one to the code, e.g. "E:canceled"
 	ulong bytes;
 	FILE* fp;
-	bool  success = false;
+	bool  found = false;
+	uint  entries = 0;
+	enum xfer_result result = XFER_FAILED;
 
 	SAFEPRINTF(path, "%sPROTOCOL.LOG", cfg.node_dir);
 	if ((fp = fopen(path, "r")) == NULL)
-		return false;
+		return XFER_FAILED;
 
 	SAFECOPY(rpath, fpath);
 	fexistcase(rpath);
@@ -289,10 +298,13 @@ bool sbbs_t::checkdszlog(const char* fpath)
 	while (!ferror(fp)) {
 		if (!fgets(str, sizeof(str), fp))
 			break;
+		++entries;
 		if ((p = strrchr(str, ' ')) != NULL)
 			*p = 0; /* we don't care about no stinking serial number */
 		p = str;
 		code = *p;
+		SAFECOPY(reason, *p != '\0' && p[1] == ':' ? p + 2 : "");
+		truncstr(reason, " \t");
 		FIND_WHITESPACE(p); // Skip code
 		SKIP_WHITESPACE(p);
 		bytes = strtoul(p, NULL, 10);
@@ -316,58 +328,118 @@ bool sbbs_t::checkdszlog(const char* fpath)
 		SKIP_WHITESPACE(p);
 		p = getfname(p);  /* DSZ stores fullpath, BiModem doesn't */
 		if (stricmp(p, getfname(fpath)) == 0 || stricmp(p, getfname(rpath)) == 0) {
+			found = true;
 			/* E for Error or L for Lost Carrier or s for Skipped */
 			/* or only sent 0 bytes! */
-			if (code != 'E' && code != 'L' && code != 's' && bytes != 0)
-				success = true;
+			if (code == 's') {
+				result = XFER_SKIPPED;
+				SAFECOPY(reason, "skipped");
+			} else if (code == 'E' && strcmp(reason, "canceled") == 0)
+				result = XFER_CANCELED;
+			else if (code == 'E' && (strcmp(reason, "not_started") == 0 || (*reason == '\0' && bytes == 0)))
+				result = XFER_NOT_STARTED;
+			else if (code != 'E' && code != 'L' && bytes != 0)
+				result = XFER_SUCCESS;
+			if (result != XFER_SUCCESS && *reason != '\0') {
+				REPLACE_CHARS(reason, '_', ' ', p);
+				snprintf(xfer_detail, sizeof xfer_detail, " (%s)", reason);
+			}
 			break;
 		}
 	}
 	fclose(fp);
-	return success;
+	if (!found && entries > 0)
+		result = XFER_NOT_ATTEMPTED;
+	return result;
 }
 
+/****************************************************************************/
+/* Returns the result of a file's transfer                                  */
+/****************************************************************************/
+enum sbbs_t::xfer_result sbbs_t::checkxfer(prot_t* prot, int error, const char* fpath)
+{
+	xfer_detail[0] = '\0';
+	if (prot->misc & PROT_DSZLOG)
+		return checkdszlog(fpath);
+	return (error == 0) ? XFER_SUCCESS : XFER_FAILED;
+}
+
+/****************************************************************************/
+/* Tells the user why a file wasn't sent (after the FileNotSent message)    */
+/****************************************************************************/
+void sbbs_t::xfer_failure_reason(enum xfer_result result)
+{
+	switch (result) {
+		case XFER_SUCCESS:
+			break;
+		case XFER_FAILED:
+		case XFER_NOT_ATTEMPTED:
+			bputs(text[TransferFailed]);
+			break;
+		case XFER_CANCELED:
+			bputs(text[TransferCanceled]);
+			break;
+		case XFER_NOT_STARTED:
+			bputs(text[TransferNotStarted]);
+			break;
+		case XFER_SKIPPED:
+			bputs(text[TransferSkipped]);
+			break;
+	}
+}
 
 /****************************************************************************/
 /* Checks dsz compatible log file for errors in transfer                    */
 /* Returns 1 if the file in the struct file_t was successfully transfered   */
+/* The caller is to display the reason for a failure if it wants the result */
 /****************************************************************************/
-bool sbbs_t::checkprotresult(prot_t* prot, int error, const char* fpath)
+bool sbbs_t::checkprotresult(prot_t* prot, int error, const char* fpath, enum xfer_result* resultp)
 {
-	bool success;
+	enum xfer_result result = checkxfer(prot, error, fpath);
 
-	if (prot->misc & PROT_DSZLOG)
-		success = checkdszlog(fpath);
-	else
-		success = (error == 0);
-
-	if (!success)
+	if (result != XFER_SUCCESS) {
 		bprintf(text[FileNotSent], getfname(fpath));
+		if (resultp == nullptr)
+			xfer_failure_reason(result);
+	}
+	if (resultp != nullptr)
+		*resultp = result;
 
-	return success;
+	return result == XFER_SUCCESS;
+}
+
+/****************************************************************************/
+/* Logs a failed download, with the reason found by checkxfer(), if any     */
+/****************************************************************************/
+void sbbs_t::log_failed_download(file_t* f)
+{
+	char str[512];
+	char tmp[128];
+
+	if (f->dir >= 0 && f->dir < cfg.total_dirs) {
+		off_t size = getfilesize(&cfg, f);
+		SAFEPRINTF4(str, "attempted to download %s (%s bytes) from %s %s"
+		            , f->name, u64toac(size < 0 ? 0 : size, tmp)
+		            , cfg.lib[cfg.dir[f->dir]->lib]->sname, cfg.dir[f->dir]->sname);
+	} else if (f->dir == cfg.total_dirs)
+		SAFECOPY(str, "attempted to download QWK packet");
+	else if (f->dir == cfg.total_dirs + 1)
+		SAFEPRINTF(str, "attempted to download attached file: %s"
+		           , f->name);
+	else
+		SAFEPRINTF2(str, "attempted to download file (%s) from unknown dir: %ld"
+		            , f->name, (long)f->dir);
+	SAFECAT(str, xfer_detail);
+	logline(LOG_NOTICE, "D!", str);
 }
 
 bool sbbs_t::checkprotresult(prot_t* prot, int error, file_t* f)
 {
-	char str[512];
-	char tmp[128];
 	char fpath[MAX_PATH + 1];
 
 	getfilepath(&cfg, f, fpath);
 	if (!checkprotresult(prot, error, fpath)) {
-		if (f->dir >= 0 && f->dir < cfg.total_dirs)
-			SAFEPRINTF4(str, "attempted to download %s (%s) from %s %s"
-			            , f->name, ultoac((ulong)f->size, tmp)
-			            , cfg.lib[cfg.dir[f->dir]->lib]->sname, cfg.dir[f->dir]->sname);
-		else if (f->dir == cfg.total_dirs)
-			SAFECOPY(str, "attempted to download QWK packet");
-		else if (f->dir == cfg.total_dirs + 1)
-			SAFEPRINTF(str, "attempted to download attached file: %s"
-			           , f->name);
-		else
-			SAFEPRINTF2(str, "attempted to download file (%s) from unknown dir: %ld"
-			            , f->name, (long)f->dir);
-		logline(LOG_NOTICE, "D!", str);
+		log_failed_download(f);
 		return false;
 	}
 	return true;
@@ -455,13 +527,17 @@ bool sbbs_t::sendfile(char* fname, char prot, const char* desc, bool autohang)
 	size_t sent = 0;
 	off_t  total = 0;
 	bool   dszlog = (cfg.prot[i]->misc & PROT_DSZLOG) != 0;
+	enum xfer_result failure = XFER_SUCCESS; // the one to tell the user the reason for
 	if (dszlog || error == 0) {
 		for (size_t n = 0; n < count; ++n) {
 			const char* path = expanded ? g.gl_pathv[n] : fname;
-			if (dszlog && !checkdszlog(path)) {
+			enum xfer_result file_result = checkxfer(cfg.prot[i], error, path);
+			if (file_result != XFER_SUCCESS) {
+				if (failure == XFER_SUCCESS || failure == XFER_SKIPPED)
+					failure = file_result;
 				if (count > 1) {
 					bprintf(text[FileNotSent], getfname(path));
-					llprintf(LOG_NOTICE, "D!", "attempted to download %s: %s", desc == NULL ? "file" : desc, path);
+					llprintf(LOG_NOTICE, "D!", "attempted to download %s: %s%s", desc == NULL ? "file" : desc, path, xfer_detail);
 				}
 				continue;
 			}
@@ -489,19 +565,20 @@ bool sbbs_t::sendfile(char* fname, char prot, const char* desc, bool autohang)
 			total += length;
 			sent++;
 		}
-	}
+	} else
+		failure = checkxfer(cfg.prot[i], error, fname);
 	if (globbed)
 		globfree(&g);
 
 	result = (sent > 0 && sent == count);
 	if (sent > 0)
 		downloadedbytes(total, elapsed);
-	if (result)
-		autohangup();
-	else if (sent == 0) {
+	if (!result && sent == 0) {
 		bprintf(text[FileNotSent], getfname(fname));
-		llprintf(LOG_NOTICE, "D!", "attempted to download %s: %s", desc == NULL ? "file" : desc, fname);
+		xfer_failure_reason(failure);
+		llprintf(LOG_NOTICE, "D!", "attempted to download %s: %s%s", desc == NULL ? "file" : desc, fname, xfer_detail);
 	}
+	autohangup(result || failure == XFER_SKIPPED);
 	return result;
 }
 
