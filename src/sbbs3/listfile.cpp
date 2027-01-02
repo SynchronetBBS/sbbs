@@ -38,8 +38,8 @@ static bool specific_filespec(const char* filespec)
 
 /*****************************************************************************/
 /* Does directory 'dirnum' have files named to match 'filespec' (and added	 */
-/* since 'since', if non-zero)? Reads only the filename index: a cheap test	 */
-/* before invoking a loadable module, which is costly.						 */
+/* since 'since', if non-zero)? Opens and reads only the index (.sid) file:	 */
+/* a cheap test before opening the whole file base or invoking a module.	 */
 /*****************************************************************************/
 static bool dir_has_filenames(scfg_t* cfg, int dirnum, const char* filespec, time_t since)
 {
@@ -47,8 +47,18 @@ static bool dir_has_filenames(scfg_t* cfg, int dirnum, const char* filespec, tim
 	smb_t  smb{};
 	size_t count = 0;
 
-	if (smb_open_dir(cfg, &smb, dirnum) != SMB_SUCCESS)
+	if (!smb_init_dir(cfg, &smb, dirnum))
 		return false;
+	if (smb_open_index(&smb) != SMB_SUCCESS)
+		return false;
+	off_t length = filelength(fileno(smb.sid_fp));
+	if (length < (off_t)sizeof(fileidxrec_t)) { // empty, or an error (-1)
+		smb_close(&smb);
+		return false;
+	}
+	// loadfilenames() needs these, normally read from the (unopened) header file
+	smb.status.attr = SMB_FILE_DIRECTORY;
+	smb.status.total_files = (uint32_t)(length / sizeof(fileidxrec_t));
 	str_list_t names = loadfilenames(&smb
 	                                 , liberal_filepattern(filespec, filepattern, sizeof filepattern)
 	                                 , since, FILE_SORT_NATURAL, &count);
@@ -124,8 +134,8 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 				return 0;
 			}
 		}
-		else if (specific_filespec(filespec)
-		         && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL
+		// Opening the file base is costly too (e.g. over a network), with or without a module
+		else if (!(mode & FL_FIND) && specific_filespec(filespec)
 		         && !dir_has_filenames(&cfg, dirnum, filespec, (mode & FL_ULTIME) ? ns_time : 0))
 			return 0;
 		action = NODE_LFIL;
@@ -861,9 +871,8 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 	action = NODE_LFIL;
 	curdirnum = dirnum;
 
-	// Invoking a module is costly: skip directories with no matching filenames
+	// Opening the file base or invoking a module is costly: skip directories with no matching filenames
 	if (specific_filespec(filespec)
-	    && cfg.fileinfo_mod.cmd != NULL && cfg.fileinfo_mod.cmd[0] != NULL
 	    && !dir_has_filenames(&cfg, dirnum, filespec, /* since: */ 0))
 		return 0;
 
