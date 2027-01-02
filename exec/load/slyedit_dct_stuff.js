@@ -372,8 +372,12 @@ function DisplayTextAreaBottomBorder_DCTStyle(pLineNum, pUseQuotes, pEditLeft, p
 //  pLineNum: The line number on the screen at which to draw the help line
 //  pUsingQuotes: Boolean - Whether or not message quoting is enabled.
 //  pCtrlQQuote: Boolean - Whether or not we're using Ctrl-Q to quote (if not, using Ctrl-Y)
-function DisplayBottomHelpLine_DCTStyle(pLineNum, pUsingQuotes, pCtrlQQuote)
+//  pUpdateOnlyQuoteKeyChar: Optional boolean - Whether or not to only update the quote hotkey
+//                           character in the line.  Defaults to false.
+function DisplayBottomHelpLine_DCTStyle(pLineNum, pUsingQuotes, pCtrlQQuote, pUpdateOnlyQuoteKeyChar)
 {
+	const quoteHotkeyChar = pCtrlQQuote ? "Q" : "Y";
+	var quoteKeyCharOffset = -1; // The position of the quote hotkey in the help text (not including attributes)
 	var helpText = gConfigSettings.DCTColors.BottomHelpBrackets
 	             + "[" + gConfigSettings.DCTColors.BottomHelpKeys + "CTRL"
 	             + gConfigSettings.DCTColors.BottomHelpFill + CP437_BULLET_OPERATOR
@@ -390,12 +394,12 @@ function DisplayBottomHelpLine_DCTStyle(pLineNum, pUsingQuotes, pCtrlQQuote)
 	// quoting.
 	if (pUsingQuotes)
 	{
-		const quoteHotkeyChar = pCtrlQQuote ? "Q" : "Y";
 		helpText += "\x01n      "
 		         + gConfigSettings.DCTColors.BottomHelpBrackets + "["
 		         + gConfigSettings.DCTColors.BottomHelpKeys + "CTRL"
-		         + gConfigSettings.DCTColors.BottomHelpFill + CP437_BULLET_OPERATOR
-		         + gConfigSettings.DCTColors.BottomHelpKeys + quoteHotkeyChar
+		         + gConfigSettings.DCTColors.BottomHelpFill + CP437_BULLET_OPERATOR;
+		quoteKeyCharOffset = console.strlen(helpText);
+		helpText += gConfigSettings.DCTColors.BottomHelpKeys + quoteHotkeyChar
 		         + gConfigSettings.DCTColors.BottomHelpBrackets + "]\x01n "
 		         + gConfigSettings.DCTColors.BottomHelpKeyDesc + "Quote";
 	}
@@ -415,6 +419,12 @@ function DisplayBottomHelpLine_DCTStyle(pLineNum, pUsingQuotes, pCtrlQQuote)
 	var lineNum = console.screen_rows;
 	if ((typeof(pLineNum) != "undefined") && (pLineNum != null))
 		lineNum = pLineNum;
+	if (pUpdateOnlyQuoteKeyChar && quoteKeyCharOffset > -1)
+	{
+		console.gotoxy(Math.max(numSpaces, 0) + quoteKeyCharOffset + 1, lineNum);
+		console.print("\x01n" + gConfigSettings.DCTColors.BottomHelpKeys + quoteHotkeyChar + "\x01n");
+		return;
+	}
 	console.gotoxy(1, lineNum);
 	console.print(helpText);
 	console.print("\x01n");
@@ -478,11 +488,12 @@ function DrawQuoteWindowTopBorder_DCTStyle(pQuoteWinHeight, pEditLeft, pEditRigh
 //  pEditRight: The rightmost column of the edit area
 function DrawQuoteWindowBottomBorder_DCTStyle(pEditLeft, pEditRight)
 {
-	// Generate the bottom border vairable only once.
-	if (typeof(DrawQuoteWindowBottomBorder_DCTStyle.border) == "undefined")
+	// Generate the bottom border variable only once, unless the user changes their quote hotkey.
+	const quoteHotkeyChar = gUserSettings.ctrlQQuote ? "Q" : "Y";
+	if (DrawQuoteWindowBottomBorder_DCTStyle.quoteHotkeyChar !== quoteHotkeyChar)
 	{
+		DrawQuoteWindowBottomBorder_DCTStyle.quoteHotkeyChar = quoteHotkeyChar;
 		// Create a string containing the quote help text.
-		const quoteHotkeyChar = gUserSettings.ctrlQQuote ? "Q" : "Y";
 		var quoteHelpText = gConfigSettings.DCTColors.QuoteWinBorderTextColor
 		                 + "[Enter] Accept" + gConfigSettings.DCTColors.QuoteWinBorderColor
 		                 + CP437_BOX_DRAWINGS_HORIZONTAL_SINGLE + CP437_BOX_DRAWINGS_HORIZONTAL_SINGLE + gConfigSettings.DCTColors.QuoteWinBorderTextColor
