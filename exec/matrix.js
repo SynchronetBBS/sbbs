@@ -1930,6 +1930,13 @@ function choose_checkbox(form)
 	return "";
 }
 
+// Input that's longer than the field is wide scrolls within it
+function get_field(field, str, maxlen, mode)
+{
+	// (a build without the width argument uses the last number as the mode)
+	return console.getstr(str, maxlen, mode, field.width, mode);
+}
+
 function goto_field(field)
 {
 	console.gotoxy(field.x, field.y);
@@ -2018,7 +2025,7 @@ function get_password(form)
 		console.status |= CON_PASSWORD;
 		// (without K_AUTODEL, K_EDIT clears the rest of the line)
 		// (K_MSG: down-arrow is the same as Enter, but control characters are allowed)
-		str = console.getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB | K_EDIT | K_LEFTEXIT
+		str = get_field(form.password, str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB | K_EDIT | K_LEFTEXIT
 			| (form.fast ? K_MSG : 0) | (str ? K_USEOFFSET : K_AUTODEL)).replace(/[\x00-\x1f]/g, "");
 		console.status &= ~CON_PASSWORD;
 		var status = console.status;
@@ -2170,7 +2177,7 @@ function get_login_id(form, str)
 	while(bbs.online && !js.terminated) {
 		var blank = !str;
 		goto_field(form.login);
-		str = console.getstr(str, LEN_ALIAS
+		str = get_field(form.login, str, LEN_ALIAS
 			, K_UPRLWR | K_TAB | K_ANSI_CPR | K_NOCRLF | K_LEFTEXIT | K_MSG | (blank ? 0 : edit));
 		// K_MSG: down-arrow is the same as Enter, but control characters are allowed
 		str = str.replace(/[\x00-\x1f]/g, "");
@@ -2270,7 +2277,7 @@ function form_login(supplied_name)
 		}
 		form = redraw_form(form, text, again);
 		goto_field(form.login);
-		console.print(str);
+		console.print(str.substr(0, form.login.width));
 		goto_field(form.password);
 		if(!needs_password(str))
 			break;

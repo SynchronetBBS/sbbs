@@ -2581,6 +2581,9 @@
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines
+- `console.getstr()` has a new optional third number argument: the width of the
+  input field. Input that's longer than that, or than the rest of the line
+  without it, scrolls sideways within the field
 - `console.getstr()` sets the new `CON_TAB` flag in `console.status` when Tab
   ended the input, rather than Enter, and with both `K_LEFTEXIT` and `K_TAB`,
   returns when Esc is hit, setting the new `CON_ESC` flag

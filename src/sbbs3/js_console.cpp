@@ -1120,6 +1120,7 @@ js_getstr(JSContext *cx, uintN argc, jsval *arglist)
 	int32      mode = 0;
 	uintN      i;
 	int32      maxlen = 0;
+	int32      fieldlen = 0;
 	int        numbers = 0;
 	sbbs_t*    sbbs;
 	JSString*  js_str = NULL;
@@ -1139,8 +1140,14 @@ js_getstr(JSContext *cx, uintN argc, jsval *arglist)
 					return JS_FALSE;
 				}
 			}
-			else {
+			else if (numbers == 1) {
 				if (!JS_ValueToInt32(cx, argv[i], &mode)) {
+					strListFree(&history);
+					return JS_FALSE;
+				}
+			}
+			else if (numbers == 2) {
+				if (!JS_ValueToInt32(cx, argv[i], &fieldlen)) {
 					strListFree(&history);
 					return JS_FALSE;
 				}
@@ -1209,7 +1216,7 @@ js_getstr(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->getstr(p, maxlen, mode, history);
+	sbbs->getstr(p, maxlen, mode, history, fieldlen > 0 ? fieldlen : 0);
 	JS_RESUMEREQUEST(cx, rc);
 	strListFree(&history);
 
@@ -3636,8 +3643,11 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Get a single key, with wait.\\\nSee `K_*` in `sbbsdefs.js` for *k_mode* flags.")
 	 , 310
 	},
-	{"getstr",          js_getstr,          0, JSTYPE_STRING,   JSDOCSTR("[string default_value] [,number maxlen=128] [,number k_mode=K_NONE] [,array history]")
+	{"getstr",          js_getstr,          0, JSTYPE_STRING,   JSDOCSTR("[string default_value] [,number maxlen=128] [,number k_mode=K_NONE] [,number width] [,array history]")
 	 , JSDOCSTR("Get a text string from the user.\\\nSee `K_*` in `sbbsdefs.js` for *k_mode* flags.\\\n"
+		        "*width* is the number of columns for the input, instead of the rest of the line. Longer input (up "
+		        "to *maxlen*) scrolls within them, unless *k_mode* includes `K_WORDWRAP`, `K_CHAT`, `K_LINEWRAP` or "
+		        "`K_NOECHO`.\\\n"
 		        "*history[]* allows a command history (array of strings) to be recalled using the up/down "
 		        "arrow keys."
 		        "\\\nArguments are matched by type and may be given in any order; those of the same type, in the "

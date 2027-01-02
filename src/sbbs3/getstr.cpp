@@ -129,8 +129,11 @@ void sbbs_t::redrwstr(char *strin, int i, int l, int mode)
 /* ^N non-destructive BS, ^V center line. Valid keys are echoed.            */
 /* With K_UTF8 (and a UTF-8 terminal), multi-byte UTF-8 sequences are       */
 /* accepted (not translated to CP437) and 'length' is a limit in bytes.     */
+/* 'fieldlen' is the number of columns for the input, or 0 for the rest of  */
+/* the line. Input that's longer than that scrolls (sideways) within it,    */
+/* except with K_WORDWRAP, K_CHAT, K_LINEWRAP or K_NOECHO.                  */
 /****************************************************************************/
-size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t history)
+size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t history, size_t fieldlen)
 {
 	size_t i, l, x, z;    /* i=current position, l=length (both byte-offsets) */
 	/* x&z=misc */
@@ -142,22 +145,148 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	bool   utf8 = (mode & K_UTF8) && term->charset() == CHARSET_UTF8; /* str1 may contain multi-byte chars */
 	int    rmode = utf8 ? P_UTF8 : 0;    /* redraw (bputs/redrwstr) mode */
 	size_t maxcols = SIZE_MAX;           /* display width limit (columns) */
-	size_t pwcols = SIZE_MAX;            /* password: columns echoed (the rest of it isn't shown) */
+
+	// An input field that scrolls: the code below only changes str1, l and i, and update_field()
+	// displays the result
+	struct cell { // a displayed char
+		char   ch[UTF8_MAX_LEN + 1];
+		size_t len;
+		size_t width;
+		bool operator==(const cell& c) const { return len == c.len && memcmp(ch, c.ch, len) == 0; }
+	};
+	bool              scroll = false;
+	size_t            soff = 0;          // byte-offset of the first char displayed
+	size_t            cursor_col = 0;    // the cursor's column within the field
+	std::vector<cell> shown;             // what the field displays
+	bool              redraw = false;    // display all of it again
+	int               field_lbuflen = 0; // the line buffer's length, without the field's text
+	bool              peeking = false;   // the char before the cursor (str1[i - 1]) is shown unmasked
 
 	// Display width (in columns) of the bytes of str1 between byte-offsets 'from' and 'to'
 	auto   width = [&](size_t from, size_t to) -> size_t {
-		if (pwcols != SIZE_MAX) /* one byte per column, up to the last column echoed */
-			return (to < pwcols ? to : pwcols) - (from < pwcols ? from : pwcols);
 		return str_width(str1 + from, to - from, utf8, unicode_zerowidth);
+	};
+	// The char at byte-offset 'pos', as it's displayed
+	auto   get_cell = [&](size_t pos) -> cell {
+		cell   c{};
+		size_t next = next_char(str1, pos, l, utf8);
+		if ((console & CON_PASSWORD) && !(peeking && next == i)) {
+			c.ch[0] = *text[PasswordChar];
+			c.len = c.width = (c.ch[0] == '\0' ? 0 : 1);
+		} else if (str1[pos] != '\a') {
+			c.len = next - pos < sizeof(c.ch) ? next - pos : sizeof(c.ch) - 1;
+			memcpy(c.ch, str1 + pos, c.len);
+			c.width = width(pos, next);
+		}
+		return c;
+	};
+	auto   field_cols = [&](size_t from, size_t to) -> size_t {
+		size_t cols = 0;
+		for (size_t pos = from; pos < to; pos = next_char(str1, pos, l, utf8))
+			cols += get_cell(pos).width;
+		return cols;
+	};
+	auto   out_cell = [&](const cell& c) {
+		if (c.len > 1)
+			bputs(c.ch, P_UTF8);
+		else if (c.len == 1)
+			outchar(c.ch[0]);
+		cursor_col += c.width;
+	};
+	auto   move_to_col = [&](size_t col) {
+		if (cursor_col > col) {
+			term->cursor_left(cursor_col - col);
+			cursor_col = col;
+		} else if (cursor_col < col && term->can_move()) {
+			term->cursor_right(col - cursor_col);
+			cursor_col = col;
+		} else { // print the chars again, to move over them
+			size_t c = 0;
+			for (size_t n = 0; n < shown.size() && cursor_col < col; ++n) {
+				if (c >= cursor_col)
+					out_cell(shown[n]);
+				c += shown[n].width;
+			}
+		}
+	};
+	auto   update_field = [&]() {
+		if (!scroll)
+			return;
+		// Scroll the least that's needed to have the cursor in the field, and no further than
+		// it takes to display the end of the text
+		if (soff > i)
+			soff = i;
+		while (soff < i && field_cols(soff, i) > fieldlen)
+			soff = next_char(str1, soff, l, utf8);
+		while (soff > 0 && field_cols(prev_char(str1, soff, utf8), l) <= fieldlen)
+			soff = prev_char(str1, soff, utf8);
+		while (soff < i && get_cell(soff).width == 0) // (combines with a char that isn't displayed)
+			soff = next_char(str1, soff, l, utf8);
+
+		std::vector<cell> cells;
+		size_t cols = 0;
+		for (size_t pos = soff; pos < l; pos = next_char(str1, pos, l, utf8)) {
+			cell c = get_cell(pos);
+			if (cols + c.width > fieldlen)
+				break;
+			cols += c.width;
+			cells.push_back(c);
+		}
+		size_t shown_cols = 0;
+		for (const cell& c : shown)
+			shown_cols += c.width;
+		// Only what follows the first difference is displayed again
+		size_t n = 0;
+		if (!redraw) {
+			while (n < cells.size() && n < shown.size() && cells[n] == shown[n])
+				++n;
+			while (n > 0 && ((n < cells.size() && cells[n].width == 0) || (n < shown.size() && shown[n].width == 0)))
+				--n;
+		}
+		size_t new_col = field_cols(soff, i);
+		int    saved_console = console;
+		console &= ~CON_PASSWORD; // (already masked)
+		if (redraw || n < cells.size() || n < shown.size()) {
+			size_t col = 0;
+			for (size_t c = 0; c < n; ++c)
+				col += cells[c].width;
+			if (n == 0) { // The line buffer needs only the last of what the field displayed
+				bool suspend_lbuf = term->suspend_lbuf;
+				term->suspend_lbuf = true;
+				move_to_col(col);
+				term->suspend_lbuf = suspend_lbuf;
+				if ((int)term->lbuflen > field_lbuflen)
+					term->lbuflen = field_lbuflen;
+			} else
+				move_to_col(col);
+			for (size_t c = n; c < cells.size(); ++c)
+				out_cell(cells[c]);
+			for (; cursor_col < shown_cols; ++cursor_col)
+				outchar(' ');
+		}
+		redraw = false;
+		shown = cells;
+		move_to_col(new_col);
+		console = saved_console;
+	};
+
+	// The rest of these do nothing when update_field() displays the input
+	auto   cursor_left = [&](size_t cols) {
+		if (!scroll)
+			term->cursor_left(cols);
+	};
+	auto   cursor_right = [&](size_t cols) {
+		if (!scroll)
+			term->cursor_right(cols);
+	};
+	auto   backspace = [&](size_t cols) {
+		if (!scroll)
+			term->backspace(cols);
 	};
 	// Prints 'len' bytes of str1 beginning at byte-offset 'from'
 	auto   outbytes = [&](size_t from, size_t len) {
-		if (pwcols != SIZE_MAX) {
-			if (from >= pwcols)
-				return;
-			if (from + len > pwcols)
-				len = pwcols - from;
-		}
+		if (scroll)
+			return;
 		if (utf8) {
 			char tmp[sizeof(str1)];
 			memcpy(tmp, str1 + from, len);
@@ -171,6 +300,8 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	// Writes 'n' spaces to blank vacated columns. Not outchar(): a password prompt (CON_PASSWORD)
 	// would echo each space as the password character instead of erasing it
 	auto   blank_cols = [&](size_t n) {
+		if (scroll)
+			return;
 		int saved_console = console;
 		console &= ~CON_PASSWORD;
 		for (size_t c = 0; c < n; ++c)
@@ -187,7 +318,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		if (!(mode & K_NOECHO)) {
 			outbytes(i, l - i);
 			blank_cols(wdel); /* write over the vacated columns */
-			term->cursor_left(width(i, l) + wdel);
+			cursor_left(width(i, l) + wdel);
 		}
 	};
 	// Blanks the columns past the end of the input (the cursor) that were in
@@ -197,7 +328,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		size_t cols = width(0, l);
 		if (old_cols > cols) {
 			blank_cols(old_cols - cols);
-			term->cursor_left(old_cols - cols);
+			cursor_left(old_cols - cols);
 		}
 	};
 	// Inserts 'n' bytes (seq) into str1 at the current position (i), or over-writes the char there
@@ -222,7 +353,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				outbytes(i + n, l - (i + n));
 				size_t pad = oldcols > newcols ? oldcols - newcols : 0;
 				blank_cols(pad);
-				term->cursor_left(width(i + n, l) + pad);
+				cursor_left(width(i + n, l) + pad);
 			}
 		}
 		i += n;
@@ -231,11 +362,12 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	// With CON_PASSWORD_PEEK, the char just typed into a password is shown as typed until the next
 	// key, or a pause, and then masked (as CON_PASSWORD masks every other char of the password)
 	const bool peek_ok = (console & CON_PASSWORD) && (console & CON_PASSWORD_PEEK) && !(mode & K_NOECHO) && !utf8;
-	bool       peeking = false; // the char before the cursor (str1[i - 1]) is shown unmasked
 	auto       peek = [&]() {
-		if (term->column < 1) // the char wrapped the line: the cursor can't simply step back onto it
+		if (scroll) {
+			peeking = true;
 			return;
-		if (i > pwcols) // the char isn't echoed
+		}
+		if (term->column < 1) // the char wrapped the line: the cursor can't simply step back onto it
 			return;
 		term->cursor_left();
 		int saved_console = console;
@@ -248,6 +380,10 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		if (!peeking)
 			return;
 		peeking = false;
+		if (scroll) {
+			update_field();
+			return;
+		}
 		term->cursor_left();
 		outchar(str1[i - 1]); // masked
 	};
@@ -269,22 +405,26 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	clearabort();
 	if (maxlen >= sizeof(str1))
 		maxlen = sizeof(str1) - 1;
-	if (!(mode & K_LINEWRAP) && term->cols >= TERM_COLS_MIN && !(mode & K_NOECHO) && !(console & CON_PASSWORD)
+	size_t avail = SIZE_MAX; /* columns left on the line, without the last one (the terminal could wrap) */
+	if (term->cols >= TERM_COLS_MIN && term->column < term->cols)
+		avail = term->cols - term->column - 1;
+	bool   field_set = fieldlen > 0;
+	if (!(mode & (K_NOECHO | K_LINEWRAP)) && ((console & CON_PASSWORD) || !(mode & (K_WORDWRAP | K_CHAT)))) {
+		if (!field_set || fieldlen > avail)
+			fieldlen = avail;
+		scroll = field_set || maxlen > fieldlen;
+		if (fieldlen > maxlen)
+			fieldlen = maxlen;
+	}
+	if (!scroll && !(mode & K_LINEWRAP) && term->cols >= TERM_COLS_MIN && !(mode & K_NOECHO)
 	    && term->column + (int)maxlen >= term->cols) {  /* Don't allow the terminal to auto line-wrap */
 		maxcols = term->cols - term->column - 1;
 		if (!utf8) /* one byte per column */
 			maxlen = maxcols;
 	}
-	// A password keeps its full length, but only as much of it as fits on the line is echoed, so the
-	// terminal doesn't wrap it (Backspace can't move the cursor back up to the line above)
-	if ((console & CON_PASSWORD) && !utf8 && !(mode & (K_NOECHO | K_LINEWRAP)) && term->cols >= TERM_COLS_MIN
-	    && term->column < term->cols && term->column + (int)maxlen >= term->cols)
-		pwcols = term->cols - term->column - 1;
 	if (mode & K_LINE && (term->can_highlight()) && !(mode & K_NOECHO)) {
 		attr(cfg.color[clr_inputline]);
-		x = maxlen < maxcols ? maxlen : maxcols;
-		// A password keeps its full length (see above), but its input line is
-		// drawn no wider than the screen, so the terminal doesn't wrap it
+		x = scroll ? fieldlen : (maxlen < maxcols ? maxlen : maxcols);
 		if (term->cols >= TERM_COLS_MIN && term->column < term->cols
 		    && term->column + x >= term->cols)
 			x = term->cols - term->column - 1;
@@ -315,17 +455,27 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		l = prev_char(str1, l, utf8);
 	str1[l] = 0;
 	atr = curatr;
+	i = l;
+	field_lbuflen = term->lbuflen;
 	if (!(mode & K_NOECHO)) {
 		if (mode & K_AUTODEL && str1[0]) {
-			i = (cfg.color[clr_inputline] & 0x07) << 4;
-			i |= (cfg.color[clr_inputline] & 0x70) >> 4;
-			attr(i);
+			attr(((cfg.color[clr_inputline] & 0x07) << 4) | ((cfg.color[clr_inputline] & 0x70) >> 4));
 		}
-		if (pwcols != SIZE_MAX)
-			outbytes(0, l);
+		if (scroll)
+			update_field();
 		else
 			bputs(str1, P_AUTO_UTF8 | rmode);
-		if (mode & K_EDIT && !(mode & (K_LINE | K_AUTODEL))
+		if (field_set && scroll) { // what follows the field isn't erased
+			if (mode & K_EDIT && !(mode & K_AUTODEL)) {
+				size_t cols = cursor_col;
+				while (cursor_col < fieldlen) {
+					term_out(' ');
+					++cursor_col;
+				}
+				move_to_col(cols);
+			}
+		}
+		else if (mode & K_EDIT && !(mode & (K_LINE | K_AUTODEL))
 		    && !(console & CON_PASSWORD && mode & K_USEOFFSET)) /* (resuming: already displayed) */
 			term->cleartoeol();  /* destroy to eol */
 	}
@@ -335,14 +485,17 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	if (mode & K_AUTODEL && str1[0] && !(mode & K_NOECHO)) {
 		ch = getkey(mode | K_GETSTR);
 		attr(atr);
+		redraw = true;
 		if (IS_PRINTABLE(ch) || ch == DEL || ch == BS) {
-			term->backspace(width(0, l));
+			backspace(width(0, l));
 			i = l = 0;
 		}
 		else {
-			for (x = width(0, l); x > 0; x--)
-				outchar(BS);
-			bputs(str1, P_AUTO_UTF8 | rmode);
+			if (!scroll) {
+				for (x = width(0, l); x > 0; x--)
+					outchar(BS);
+				bputs(str1, P_AUTO_UTF8 | rmode);
+			}
 			i = l;
 		}
 		if (ch != ' ' && (ch != TAB || mode & K_TAB)) {
@@ -359,10 +512,11 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		while (i > 0 && utf8 && (str1[i] & 0xC0) == 0x80) /* don't land in the middle of a UTF-8 sequence */
 			--i;
 		if (l - i) {
-			term->cursor_left(width(i, l));
+			cursor_left(width(i, l));
 		}
 	}
 
+	update_field();
 	if (console & CON_INSERT && !(mode & K_NOECHO))
 		term->insert_indicator();
 
@@ -372,6 +526,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			break;
 		if (console & CON_UPARROW)
 			break;
+		update_field();
 		if (peeking) {
 			peek_wait();
 			unpeek();
@@ -415,7 +570,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				break;
 			case TERM_KEY_HOME: /* Ctrl-B Beginning of Line */
 				if (i && !(mode & K_NOECHO)) {
-					term->cursor_left(width(0, i));
+					cursor_left(width(0, i));
 					i = 0;
 				}
 				break;
@@ -431,14 +586,14 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				break;
 			case TERM_KEY_END: /* Ctrl-E End of line */
 				if (term->can_move() && i < l) {
-					term->cursor_right(width(i, l));  /* move cursor to eol */
+					cursor_right(width(i, l));  /* move cursor to eol */
 					i = l;
 				}
 				break;
 			case TERM_KEY_RIGHT: /* Ctrl-F move cursor forward */
 				if (i < l && term->can_move()) {
 					x = next_char(str1, i, l, utf8);
-					term->cursor_right(width(i, x));   /* move cursor right one */
+					cursor_right(width(i, x));   /* move cursor right one */
 					i = x;
 				}
 				break;
@@ -459,7 +614,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				}
 				x = prev_char(str1, i, utf8);
 				if (!(mode & K_NOECHO))
-					term->cursor_left(width(x, i));
+					cursor_left(width(x, i));
 				delete_range(x, i);
 				break;
 			case CTRL_I:    /* Ctrl-I/TAB */
@@ -471,7 +626,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 						if (strnicmp(history[hi], str1, l) == 0) {
 							size_t old_cols = width(0, l);
 							hidx = hi;
-							term->backspace(width(0, i));
+							backspace(width(0, i));
 							SAFECOPY(str1, history[hi]);
 							i = l = strlen(str1);
 							outbytes(0, l);
@@ -493,7 +648,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				z = term->bstrlen(str1, rmode);  /* display width */
 				if (!z)
 					break;
-				x = maxlen < maxcols ? maxlen : maxcols; /* line width */
+				x = scroll ? fieldlen : (maxlen < maxcols ? maxlen : maxcols); /* line width */
 				x = z < x ? (x - z) / 2 : 0;             /* leading spaces */
 				if (x + l > maxlen)
 					x = maxlen - l;
@@ -504,7 +659,14 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				l = strlen(strout);
 				if (mode & K_NOECHO)
 					return l;
-				if (mode & K_MSG)
+				if (scroll) {
+					SAFECOPY(str1, strout);
+					i = l;
+					update_field();
+					if (mode & K_LINE)
+						attr(LIGHTGRAY);
+				}
+				else if (mode & K_MSG)
 					redrwstr(strout, i, l, K_MSG | rmode);
 				else {
 					for (x = width(0, i); x > 0; x--)
@@ -524,7 +686,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 						i++;
 					while (str1[i] == ' ' && i < l)
 						i++;
-					term->cursor_right(width(x, i));
+					cursor_right(width(x, i));
 				}
 				break;
 			case CTRL_R:    /* Ctrl-R Redraw Line */
@@ -536,7 +698,9 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					console |= CON_REDRAW;
 					return l;
 				}
-				if (!(mode & K_NOECHO))
+				if (scroll)
+					redraw = true;
+				else if (!(mode & K_NOECHO))
 					redrwstr(str1, i, l, P_AUTO_UTF8 | rmode);
 				break;
 			case TERM_KEY_INSERT:   /* Ctrl-V			Toggles Insert/Overwrite */
@@ -552,7 +716,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				while (i && str1[i - 1] != ' ')
 					i--;
 				if (!(mode & K_NOECHO))
-					term->cursor_left(width(i, x));
+					cursor_left(width(i, x));
 				delete_range(i, x);
 				break;
 			case CTRL_Y:    /* Ctrl-Y   Delete to end of line */
@@ -560,7 +724,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					if (!(mode & K_NOECHO)) {
 						size_t cols = width(i, l);
 						blank_cols(cols);
-						term->cursor_left(cols);
+						cursor_left(cols);
 					}
 					l = i;
 					break;
@@ -571,11 +735,12 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					l = 0;
 				else {
 					size_t cols = width(0, l);
-					term->cursor_left(width(0, i));
+					cursor_left(width(0, i));
 					blank_cols(cols);
-					term->cursor_left(cols);
+					cursor_left(cols);
 					l = 0;
-					term->lbuflen = org_lbuflen;
+					if (!scroll)
+						term->lbuflen = org_lbuflen;
 				}
 				i = 0;
 				console |= CON_DELETELINE;
@@ -583,7 +748,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			case CTRL_Z: {  /* Undo */
 				size_t old_cols = width(0, l);
 				if (!(mode & K_NOECHO))
-					term->backspace(width(0, i));
+					backspace(width(0, i));
 				SAFECOPY(str1, undo);
 				i = l = strlen(str1);
 				outbytes(0, l);
@@ -597,7 +762,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 						i--;
 					while (i && str1[i - 1] != ' ')
 						i--;
-					term->cursor_left(width(i, x));
+					cursor_left(width(i, x));
 				}
 				break;
 			case TERM_KEY_LEFT:  /* Ctrl-]/Left Arrow  Reverse Cursor Movement */
@@ -608,7 +773,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				}
 				if (!(mode & K_NOECHO)) {
 					x = prev_char(str1, i, utf8);
-					term->cursor_left(width(x, i));   /* move cursor left one */
+					cursor_left(width(x, i));   /* move cursor left one */
 					i = x;
 				}
 				break;
@@ -620,7 +785,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					}
 					hidx--;
 					size_t old_cols = width(0, l);
-					term->backspace(width(0, i));
+					backspace(width(0, i));
 					if (hidx < 0)
 						SAFECOPY(str1, undo);
 					else
@@ -639,7 +804,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					}
 					hidx++;
 					size_t old_cols = width(0, l);
-					term->backspace(width(0, i));
+					backspace(width(0, i));
 					SAFECOPY(str1, history[hidx]);
 					i = l = strlen(str1);
 					outbytes(0, l);
@@ -652,7 +817,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					l = i;
 				str1[l] = 0;
 				strcpy(strout, str1);
-				if ((strip_invalid_attr(strout) || console & CON_INSERT) && !(mode & K_NOECHO))
+				if ((strip_invalid_attr(strout) || console & CON_INSERT) && !(mode & K_NOECHO) && !scroll)
 					redrwstr(strout, i, l, K_MSG | rmode);
 				if (mode & K_LINE && !(mode & K_NOECHO))
 					attr(LIGHTGRAY);
@@ -663,7 +828,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					if (i) {
 						x = prev_char(str1, i, utf8);
 						if (!(mode & K_NOECHO))
-							term->cursor_left(width(x, i));
+							cursor_left(width(x, i));
 						delete_range(x, i);
 					}
 					break;
@@ -722,7 +887,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					}
 					wordwrap[z] = 0;
 					if (!(mode & K_NOECHO))
-						term->backspace(width(x, l));
+						backspace(width(x, l));
 					i = x;
 					strrev(wordwrap);
 					str1[x] = 0;
@@ -755,6 +920,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			return 0;
 	}
 	unpeek();
+	update_field();
 	getstr_offset = i;
 	if (!online)
 		return 0;
@@ -765,7 +931,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		strcpy(strout, str1);
 		if (mode & K_TRIM)
 			truncsp(strout);
-		if ((strip_invalid_attr(strout) || (console & CON_INSERT)) && !(mode & K_NOECHO))
+		if ((strip_invalid_attr(strout) || (console & CON_INSERT)) && !(mode & K_NOECHO) && !scroll)
 			redrwstr(strout, i, l, P_AUTO_UTF8 | rmode);
 	}
 	else
