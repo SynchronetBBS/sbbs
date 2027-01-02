@@ -2,6 +2,8 @@
 // a typed name does (ctrl/modopts/matrix.ini)
 
 require("sbbsdefs.js", "SYS_CLOSED");
+require("userdefs.js", "USER_RIP");
+require("key_defs.js", "KEY_UP");
 
 var failures = [];
 
@@ -56,7 +58,7 @@ function run(opts)
 			replace_text: function (id, text) { r.replaced[id] = text; },
 			revert_text: function (id) { delete r.replaced[id]; },
 			newuser: function () { r.newuser++; return !!opts.newuser_ok; },
-			logon: function () { r.logged_on = true; r.limits.push([scope.console.max_getkey_inactivity, scope.console.max_socket_inactivity]); r.replaced_at_logon = Object.keys(r.replaced).length; throw "exit"; },
+			logon: function () { r.logged_on = true; r.screen_rows_at_logon = scope.console.screen_rows; r.limits.push([scope.console.max_getkey_inactivity, scope.console.max_socket_inactivity]); r.replaced_at_logon = Object.keys(r.replaced).length; throw "exit"; },
 			hangup: function () { r.hung_up = true; scope.bbs.online = false; },
 			whos_online: function () { r.ran.push("who"); },
 			logline: function () {}
@@ -90,6 +92,7 @@ function run(opts)
 		},
 		js: { on_exit: function () {}, exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
 		console: {
+			term_supports: function (flag) { return !!(opts.rip && (flag & USER_RIP)); },
 			max_getkey_inactivity: opts.key_limit || 300,
 			cache_sound: function () { return true; },
 			play_music: function (name, volume) { if (volume == "loud") throw new Error("Invalid volume: " + volume); if (opts.audio) r.sounds.push([name, volume]); return !!opts.audio; },
@@ -149,6 +152,8 @@ function run(opts)
 		load: function (a, b) {
 			if (a === "modopts.js")
 				return b === "matrix" ? opts.options : b === "logon" ? opts.logon_options : opts.login_options;
+			if (b === "rip_lib.js")
+				return load({}, js.exec_dir + "../../load/rip_lib.js");
 			if (b === "menubar.js")
 				return { MenuBar: MenuBar };
 			if (b === "graphic.js")
@@ -428,7 +433,10 @@ function files(names)
 {
 	var list = {};
 	names.forEach(function (name) {
-		list[name] = /sixel$/.test(name) ? "junk" + image + "junk" : new Array(80 * 2 * 23 + 1).join(" ");
+		if (/rip$/.test(name))
+			list[name] = "!|1K|w0010271610|c08|L00001111\r\n\x1aSAUCE00|w";
+		else
+			list[name] = /sixel$/.test(name) ? "junk" + image + "junk" : new Array(80 * 2 * 23 + 1).join(" ");
 	});
 	return list;
 }
@@ -440,6 +448,125 @@ function bg(opts, names)
 	opts.options = opts.options || { background: "bg" };
 	return run(opts);
 }
+// RIPscrip: with a text window of the whole screen, in place of the file's own
+var all_pictures = ["/text/menu/bg.rip", "/text/menu/bg.sixel", "/text/menu/bg.bin"];
+function rip_picture(window)
+{
+	return "!|w0000" + window + "|v0000HR9P|E\r\n!|1K|c08|L00001111\r\n\r\n\x1b[H";
+}
+r = bg({ rip: true, sixel: true, rows: 43 }, all_pictures);
+check("background: RIP", [r.written, r.drawn], [[rip_picture("271610")], []]);
+check("background: RIP, 25 rows", bg({ rip: true, rows: 25 }, all_pictures).written, [rip_picture("270O12")]);
+check("background: RIP, not the terminal", bg({ sixel: true }, all_pictures).written, [image + "\x1b[H"]);
+check("background: RIP terminal, no such file", bg({ rip: true, sixel: true }, ["/text/menu/bg.sixel"]).written, [image + "\x1b[H"]);
+r = bg({ rip: true, rows: 43, options: { background: "b*", items: "hangup" } }, ["/text/menu/bg.rip", "/text/menu/bx.sixel"]);
+check("background: RIP, by wildcard", r.written, [rip_picture("271610")]);
+r = bg({ rip: true, sixel: true, options: { background: "b*", items: "hangup" } }, ["/text/menu/bg.sixel"]);
+check("background: image, by wildcard, on a RIP terminal", r.written, [image + "\x1b[H"]);
+r = bg({ rip: true, rows: 43, keys: ["e"], names: ["Good"], options: { background: "bg", items: "login, hangup" } }, all_pictures);
+check("background: RIP, not sent again for a form that covers the menu", r.written.length, 1);
+r = bg({ rip: true, rows: 43, keys: ["e"], names: ["Good", "Good"], passwords: [CON_BACKSPACE, CON_UPARROW], options: { background: "bg", items: "login, hangup" } }, all_pictures);
+check("background: RIP, sent again after editing", r.written.length, 2);
+
+// The RIPscrip terminal's text window (and font), other than with the picture
+function windows(opts)
+{
+	opts.rip = opts.rip !== false;
+	opts.rows = opts.rows || 43;
+	opts.options = opts.options || {};
+	if (opts.options.text_rows === undefined)
+		opts.options.text_rows = 25;
+	opts.options.background = "bg";
+	r = bg(opts, all_pictures);
+	return r.written.map(function (str) {
+		var match = str.match(/^!\|w0000(.{6})(.*)/);
+		return match ? match[1] + (match[2] ? " picture" : "") : "";
+	}).filter(String);
+}
+check("text_rows: restored at log on", windows({ keys: ["e"], names: ["Good"] }), ["270O12", "270O12 picture", "270O12 picture", "271610"]);
+check("text_rows: logged on with the original rows", [r.logged_on, r.screen_rows_at_logon], [true, 43]);
+check("text_rows: restored before disconnecting", windows({ keys: ["d"] }), ["270O12", "270O12 picture", "271610"]);
+check("text_rows: each time the menu is displayed", windows({ keys: ["n", "d"] }), ["270O12", "270O12 picture", "271610", "270O12", "270O12 picture", "271610"]);
+check("text_rows: already that many", windows({ keys: ["d"], rows: 25 }), ["270O12 picture"]);
+check("text_rows: not by default", windows({ keys: ["d"], options: { text_rows: 0 } }), ["271610 picture"]);
+check("text_rows: with a status line", windows({ keys: ["d"], rows: 42 }), ["270N12", "270N12 picture", "271510"]);
+check("text_rows: already that many, with a status line", windows({ keys: ["d"], rows: 24 }), ["270N12 picture"]);
+check("text_rows: invalid", windows({ keys: ["d"], options: { text_rows: 30 } }), ["271610 picture"]);
+check("text_rows: not a RIP terminal", windows({ keys: ["d"], rip: false }), []);
+
+// RIPscrip buttons
+function buttons(opts)
+{
+	opts.rip = opts.rip !== false;
+	opts.can_move = true;
+	opts.rows = opts.rows || 25;
+	opts.keys = opts.keys || [];
+	opts.options = opts.options || {};
+	if (opts.options.buttons === undefined)
+		opts.options.buttons = true;
+	opts.options.row = opts.options.row || 18;
+	opts.options.hint_row = opts.options.hint_row || 25;
+	opts.options.header = "";
+	r = run(opts);
+	r.sent = r.written.join("");
+	// what each button sends
+	r.buttons = (r.sent.match(/\|1U.*/g) || []).map(function (str) { return str.split("<>").slice(1); });
+	r.boxes = r.text.split("@BOX:" + "DOUBLE").length - 1;
+	return r;
+}
+var menu_buttons = [["Existing User Account", "E"], ["New User Account", "N"], ["Guest User Account", "G"], ["Disconnect", "D"]];
+var form_buttons = [["Log on", "^M"], ["Cancel", "^["]];
+buttons({});
+check("buttons: menu", [r.buttons, r.boxes, r.menus], [menu_buttons, 0, ["ENGD"]]);
+check("buttons: 2 columns, above the hint", r.sent.match(/\|1U.{8}/g), ["|1U3C6U8N7H", "|1U946UEF7H", "|1U3C7U8N8H", "|1U947UEF8H"]);
+function hint(r)	// the last one displayed
+{
+	return r.printed.filter(function (args) { return args[1] === 25; }).pop()[2].replace(/\x01./g, "").trim();
+}
+check("buttons: default item's hint", hint(r), "Log on with your user name and password");
+[["\t"], [KEY_RIGHT], [KEY_DOWN, KEY_RIGHT, KEY_UP], [KEY_END, KEY_RIGHT, "\t", "\t"]].forEach(function (keys) {
+	buttons({ keys: keys });
+	check("buttons: moved to another by " + JSON.stringify(keys), hint(r), "Create an account on this BBS");
+});
+check("buttons: Enter chooses it", buttons({ keys: ["\t", "\r"] }).newuser, 1);
+check("buttons: Enter chooses the default item", buttons({ keys: ["\r"], names: ["Good"] }).logins, ["Good"]);
+check("buttons: no keys to move, no lightbar", [buttons({ keys: ["\t", "\r"], names: ["Good"], options: { lightbar: false } }).logins, r.sent.indexOf("|R") < 0], [["Good"], true]);
+buttons({});
+check("buttons: each command in the first column", r.sent.replace(/!\|[^\r]*\r\n/g, ""), "");
+buttons({ keys: ["e"], names: ["Good"] });
+check("buttons: form", [r.buttons, r.logins, r.passwords, r.boxes], [menu_buttons.concat(form_buttons), ["Good"], ["PW"], 0]);
+check("buttons: form doesn't clear the screen", r.clears_before, 1);
+check("buttons: Tab is sent to the BBS, then as it was", r.sent.match(/\$TAB\w+/g), ["$TABOFF", "$TABOFF", "$TABON"]);
+check("buttons: none left at log on", r.sent.lastIndexOf("|1K") > r.sent.lastIndexOf("|1U"), true);
+buttons({ keys: ["d"] });
+check("buttons: none left when disconnected", [r.hung_up, r.sent.lastIndexOf("|1K") > r.sent.lastIndexOf("|1U")], [true, true]);
+buttons({ keys: ["e", "d"], names: [CON_ESC] });
+check("buttons: Cancel", [r.buttons, r.logins], [menu_buttons.concat(form_buttons, menu_buttons), []]);
+buttons({ keys: ["e"], names: ["Good"], passwords: [CON_REDRAW, "PW"], logon_options: { fast_logon: true } });
+check("buttons: checkbox clicked", [r.logins, /\|1M00.{15}\^R/.test(r.sent)], [["!Good"], true]);
+buttons({ keys: ["e"], names: ["Bad", "Good"] });
+check("buttons: error message in the panel", r.printed.filter(function (args) { return args[2] === "<InvalidLogon>"; })[0].slice(0, 2), [r.printed.filter(function (args) { return args[2] === "<InvalidLogon>"; })[0][0], 18]);
+buttons({ options: { items: "login,a,hangup", a_key: "^", a_text: "A|B!", a_menu: "a" } });
+check("buttons: special characters", r.buttons[1], ["A\\|B\\!", ""]);
+buttons({ options: { mouse: false } });
+check("buttons: mouse = false", parseInt(r.sent.match(/\|1B.{6}(.{4})/)[1], 36) & 1024, 0);
+check("buttons: below other text, in 1 column", buttons({ options: { row: 5 } }).sent.match(/\|1U.{4}/g).map(function (str) { return str.substr(3, 2); }), ["68", "68", "68", "68"]);
+check("buttons: no room: a text menu", [buttons({ options: { row: 23 } }).buttons, r.boxes], [[], 1]);
+check("buttons: no room: a text form", [buttons({ keys: ["e"], names: ["Good"], options: { row: 20 } }).logins, r.text.indexOf("@BAR:login@") > 0], [["Good"], true]);
+// (the hint is on row 24 then: the panel must end above its 322nd pixel)
+function panel(rows)
+{
+	buttons({ keys: ["e"], names: ["Good"], rows: rows });
+	return [parseInt(r.sent.match(/\|B.{6}(..)/)[1], 36), r.moves.some(function (at) { return at[1] === 21; }), r.buttons.length];
+}
+check("buttons: panel", panel(25), [329, true, 6]);
+check("buttons: smaller panel, with a status line", panel(24), [315, false, 6]);
+check("buttons: from the bottom", [buttons({ keys: ["e"], names: ["Good"], rows: 43, options: { row: -1, hint_row: 43 } }).buttons.length, r.logins], [6, ["Good"]]);
+[{ rip: false }, { options: { buttons: false } }, { columns: 132 }, { options: { hotkeys: false } }, { options: { clear: false } }].forEach(function (opts) {
+	check("buttons: not for " + JSON.stringify(opts), [buttons(opts).buttons, r.boxes], [[], 1]);
+});
+check("buttons: not for a display file", [buttons({ menu_file: "matrix" }).buttons, r.shown], [[], ["matrix"]]);
+
 r = bg({ sixel: true }, ["/text/menu/bg.sixel", "/text/menu/bg.bin"]);
 check("background: image only, then home", [r.written, r.drawn], [[image + "\x1b[H"], []]);
 check("background: image cut off by SyncTERM, not scrolled"

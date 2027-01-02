@@ -17,11 +17,14 @@
 
 load("sbbsdefs.js");
 require("key_defs.js", "KEY_UP");
+require("userdefs.js", "USER_RIP");
 require("attr_option.js", "attr_option");
+require("cga_defs.js", "from_attr_code");
 if(typeof handle_failed_login != "function")
 	load("login_lib.js");
 
 var MenuBar = load({}, "menubar.js").MenuBar;
+var rip_lib = console.term_supports(USER_RIP) ? load({}, "rip_lib.js") : null;
 
 // The stock items. A sysop's own items need at least a <name>_menu,
 // <name>_exec or <name>_eval option, and have the key and text they're given.
@@ -61,6 +64,10 @@ function load_options()
 		hint_attr: "HB",
 		hints: true,
 		hint_row: 0,
+		buttons: false,
+		button_attr: "HW7",
+		button_key_attr: "HY",
+		panel_attr: "K7",
 		palette: "",
 		fade_in: 0,
 		fade_out: 0,
@@ -78,6 +85,8 @@ function load_options()
 		form_fast: "Fast logon",
 		form_fast_hint: "Check or use '!alias' to logon fast",
 		form_hint: "Leave blank to return to the menu",
+		form_ok: "Log on",
+		form_cancel: "Cancel",
 		form_field_attr: "HW0",
 		form_error_attr: "HR",
 		// (with delays, to be read before the terminal closes)
@@ -122,6 +131,8 @@ var placing_form = false;	// not the menu: see placement()
 var org_palette = null;	// the caller's own colors: see set_palette()
 var palette_set = false;	// the colors are the "palette" option's now
 var custom_colors = {};	// those that the "palette" option changes
+var org_rows = 0;	// the screen's, while it has the "text_rows" option's: see set_text_rows()
+var buttons_active = false;	// there are RIPscrip buttons that can be clicked: see send_buttons()
 var fading_in = 0;	// the menu is being drawn in the dark: milliseconds to fade it in
 var image_shown = null;	// the background whose colors SyncTERM has now, see image_colors()
 var image_dark = false;	// and they're all black
@@ -131,6 +142,7 @@ var buffers_used = 0;	// of SyncTERM's, see background_saved()
 
 function clear_screen()
 {
+	remove_buttons();
 	// (nothing that would be cleared is unread: don't pause first)
 	if(options.clear !== false)
 		console.clear(LIGHTGRAY, false);
@@ -162,6 +174,315 @@ function read_palette(entries, timeout)
 	if(input)	// typed ahead
 		console.ungetkeys(input);
 	return found < entries.length ? null : result;
+}
+
+// RIPscrip buttons, in place of the lightbar menu and the login form's box (the
+// "buttons" option). Clicking one sends the key that it's for.
+function buttons_usable()
+{
+	return options.buttons === true && !!rip_lib && !!console.can_move
+		&& console.screen_columns == 80 && options.clear !== false;
+}
+
+// The height of a text row in pixels (see rip_window()): a column is 8
+function cell_height()
+{
+	return console.screen_rows > 25 ? 8 : 14;
+}
+
+// A color option's value as a number
+function attr_number(value)
+{
+	return String(value).toUpperCase().split("").reduce(function(attr, code) {
+		return attr | (from_attr_code[code] || 0);
+	}, 0) & 0xff;
+}
+
+function rip_text(str)
+{
+	return strip_ctrl_a(bbs.expand_atcodes(str)).replace(/<>/g, "< >").replace(/[\\|!]/g, "\\$&");
+}
+
+// A raised (or sunken) surface's light and dark edges
+function edge_colors(surface)
+{
+	return { bright: surface | 8, dark: surface == 7 ? 8 : 0 };
+}
+
+// The commands for buttons of a size, each with a label, the key that it's for
+// (to underline, if there is one) and what it sends
+function button_commands(list, width, height)
+{
+	var flags = rip_lib.RIP_BTN_STYLE_INVERTABLE | rip_lib.RIP_BTN_STYLE_BEVEL | rip_lib.RIP_BTN_STYLE_PLAIN
+		| rip_lib.RIP_BTN_STYLE_UNDERLINE_HOTKEY | rip_lib.RIP_BTN_STYLE_DROPSHADOW_LBL | rip_lib.RIP_BTN_STYLE_RECESSED
+		| (options.mouse === false ? 0 : rip_lib.RIP_BTN_STYLE_MOUSE);
+	var attr = attr_number(options.button_attr);
+	var surface = (attr >> 4) & 7;
+	var edge = edge_colors(surface);
+
+	return [rip_lib.RIPFontStyleNumeric(rip_lib.RIP_FONT_DEFAULT, 0, 1, 0)
+		+ rip_lib.RIPButtonStyleNumeric(width, height, /* centered: */2, flags, /* bevel: */2, attr & 15
+			, edge.dark, edge.bright, edge.dark, surface, 0, 0, attr_number(options.button_key_attr) & 15, surface, 0)
+	].concat(list.map(function(button) {
+		return rip_lib.RIPButtonNumeric(button.x, button.y, button.x + width - 1, button.y + height - 1
+			, button.key ? ascii(button.key) : 0, 0, 0, ["", rip_text(button.text)], button.send);
+	}));
+}
+
+// Each command is a line of its own, which must start in the first column
+function send_rip(commands)
+{
+	commands.forEach(function(command) {
+		console.gotoxy(1, 1);
+		console.write("!" + command + "\r\n");
+	});
+	console.gotoxy(1, 1);
+	console.line_counter = 0;
+}
+
+// (the terminal would use the Tab key to choose a button, and not send it)
+function send_buttons(commands)
+{
+	send_rip([rip_lib.RIPKillMouseFields() + rip_lib.RIPViewportNumeric(0, 0, 639, 349)
+		, rip_lib.RIPQueryNumeric(0, 0, "$TABOFF$")].concat(commands));
+	buttons_active = true;
+}
+
+// They're still displayed, but can't be clicked
+function remove_buttons()
+{
+	if(!buttons_active)
+		return;
+	buttons_active = false;
+	var x = console.current_column + 1;
+	var y = console.current_row + 1;
+	send_rip([rip_lib.RIPKillMouseFields(), rip_lib.RIPQueryNumeric(0, 0, "$TABON$")]);
+	console.gotoxy(x, y);
+}
+
+// The pixel row that buttons at the screen row 'top' must end above: where the
+// hint is, or the last row, that the cursor is left on
+function buttons_bottom(top)
+{
+	var row = hint_row();
+
+	return ((row > top ? row : console.screen_rows) - 1) * cell_height();
+}
+
+// The size (in pixels) and number of the menu's buttons, in as few columns as
+// fit between the screen row 'top' and the hint, or null if they don't
+function button_grid(top)
+{
+	var cell = cell_height();
+	var room = buttons_bottom(top) - (top - 1) * cell;
+	var longest = items.reduce(function(width, item) { return Math.max(width, text_width(item.text)); }, 0);
+	var width = longest * 8 + 24;
+	var sizes = [{ height: 24, gap: 12 }, { height: 20, gap: 6 }];
+
+	for(var i = 0; i < sizes.length; i++) {
+		var size = sizes[i];
+		var lines = Math.floor((room - 8 + size.gap) / (size.height + size.gap));
+		var columns = lines > 0 ? Math.ceil(items.length / lines) : 0;
+		if(!columns || columns * (width + 16) - 16 > area().width * 8)
+			continue;
+		lines = Math.ceil(items.length / columns);
+		return { width: width, height: size.height, gap: size.gap, columns: columns
+			, total_width: Math.ceil((columns * (width + 16) - 16) / 8)
+			, rows: Math.ceil((8 + lines * (size.height + size.gap) - size.gap) / cell) };
+	}
+	return null;
+}
+
+// Display the menu as buttons, from the cursor's row
+function show_menu_buttons(grid)
+{
+	var left = indent(grid.total_width) * 8;
+	var top = console.current_row * cell_height() + 8;
+
+	menu_box = { row: console.current_row + 1, width: grid.total_width, height: grid.rows, buttons: true
+		, grid: grid, left: left, top: top, current: items.indexOf(find_item(items, options.default_item)) };
+	send_buttons(button_commands(items.map(function(item, i) {
+		// (these have a meaning of their own in what a button sends, and not every
+		// terminal can escape them: such a key can be typed, but not clicked)
+		var key = /[\^`$(\[\\|!<]/.test(item.key) ? "" : item.key;
+		return { x: left + (i % grid.columns) * (grid.width + 16)
+			, y: top + Math.floor(i / grid.columns) * (grid.height + grid.gap)
+			, text: item.text, key: key, send: key };
+	}), grid.width, grid.height));
+	select_button(menu_box.current);
+}
+
+// Mark the button that Enter chooses, and display its hint
+function select_button(index)
+{
+	var grid = menu_box.grid;
+	var commands = [];
+
+	function outline(index, color) {
+		var x = menu_box.left + (index % grid.columns) * (grid.width + 16) + 4;
+		var y = menu_box.top + Math.floor(index / grid.columns) * (grid.height + grid.gap) + 4;
+		commands.push(rip_lib.RIPLineStyleNumeric(0, 0, 1) + rip_lib.RIPColorNumeric(color)
+			+ rip_lib.RIPRectangleNumeric(x, y, x + grid.width - 9, y + grid.height - 9));
+	}
+	if(options.lightbar !== false) {
+		if(menu_box.current >= 0 && index != menu_box.current)
+			outline(menu_box.current, (attr_number(options.button_attr) >> 4) & 7);
+		if(index >= 0)
+			outline(index, attr_number(options.button_key_attr) & 15);
+		send_rip(commands);
+	}
+	menu_box.current = index;
+	if(options.hints) {
+		var width = hint_width();
+		var hint = index >= 0 && items[index].hint ? cut_text(items[index].hint, width) : "";
+		var spaces = width - text_width(hint);
+		console.gotoxy(indent(width) + 1, hint_row() || menu_box.row + menu_box.height);
+		console.print(attr_option(options.hint_attr) + format("%*s", Math.floor(spaces / 2), "") + hint
+			+ format("%*s", Math.ceil(spaces / 2), "") + "\x01n");
+	}
+	console.gotoxy(1, Math.min(menu_box.row + menu_box.height + 1, console.screen_rows));
+}
+
+// Returns what a key does at the menu's buttons: "" if it moved to another
+function button_key(key)
+{
+	var index = menu_box.current;
+	var columns = menu_box.grid.columns;
+
+	if(key == "\r")
+		return index >= 0 ? items[index].key : key;
+	if(options.lightbar === false)
+		return key;
+	switch(key) {
+		case "\t":
+			index = (index + 1) % items.length;
+			break;
+		case KEY_RIGHT:
+			index++;
+			break;
+		case KEY_LEFT:
+			index--;
+			break;
+		case KEY_DOWN:
+			index += index < 0 ? 1 : columns;
+			break;
+		case KEY_UP:
+			index -= columns;
+			break;
+		case KEY_HOME:
+			index = 0;
+			break;
+		case KEY_END:
+			index = items.length - 1;
+			break;
+		default:
+			return key;
+	}
+	if(index >= 0 && index < items.length && index != menu_box.current)
+		select_button(index);
+	return "";
+}
+
+// The login form's "Log on" and "Cancel" buttons
+function form_button_width()
+{
+	return Math.max(80, Math.max(text_width(options.form_ok), text_width(options.form_cancel)) * 8 + 24);
+}
+
+// The panel's height in pixels, and its rows of text above the buttons: a title
+// (or error message), login ID, blank (if there's room) and password.
+// 'row': the screen row that it's at, if known
+function panel_size(row)
+{
+	var cell = cell_height();
+	var rows = row > 0 && (row + 3) * cell + 36 > buttons_bottom(row) ? 3 : 4;
+
+	return { rows: rows, height: rows * cell + 36 };
+}
+
+// Display the login form as a RIPscrip panel with buttons, from the cursor's
+// row, around fields of text. Returns false if it doesn't fit on the screen
+function show_panel(form)
+{
+	var cell = cell_height();
+	var row = console.current_row + 1;
+	var left = indent(form_width());
+	var x = left * 8;
+	var y = (row - 1) * cell;
+	var right = x + form_width() * 8 - 1;
+	var size = panel_size(row);
+	var bottom = y + size.height - 1;
+	var attr = attr_number(options.panel_attr);
+	var surface = (attr >> 4) & 7;
+	var edge = edge_colors(surface);
+	var field_attr = attr_number(options.form_field_attr);
+	var button_width = form_button_width();
+	var commands;
+
+	if(bottom >= buttons_bottom(row))
+		return false;
+	form.buttons = true;
+	form.login = { x: left + form_label_width() + 4, y: row + 1, width: form_field_width(), attr: field_attr };
+	form.password = { x: form.login.x, y: row + size.rows - 1, width: form.login.width, attr: field_attr };
+	form.message = { x: left + 3, y: row, width: form_width() - 4
+		, attr: (attr_number(options.form_error_attr) & 15) | (attr & 0x70) };
+	form.below = row + Math.ceil(size.height / cell);
+
+	function edges(x1, y1, x2, y2, top_color, bottom_color) {
+		return rip_lib.RIPColorNumeric(top_color) + rip_lib.RIPLineNumeric(x1, y1, x2, y1) + rip_lib.RIPLineNumeric(x1, y1, x1, y2)
+			+ rip_lib.RIPColorNumeric(bottom_color) + rip_lib.RIPLineNumeric(x2, y1, x2, y2) + rip_lib.RIPLineNumeric(x1, y2, x2, y2);
+	}
+	// (its top edge is above the title's row, whose text would cover it)
+	var top = Math.max(0, y - 3);
+	commands = [rip_lib.RIPLineStyleNumeric(0, 0, 1) + rip_lib.RIPFillStyleNumeric(1, surface) + rip_lib.RIPBarNumeric(x, top, right, bottom)
+		, edges(x, top, right, bottom, edge.bright, edge.dark)];
+	[form.login, form.password].forEach(function(field) {
+		var x1 = (field.x - 1) * 8 - 1;
+		var y1 = (field.y - 1) * cell - 1;
+		commands.push(edges(x1, y1, x1 + field.width * 8 + 1, y1 + cell + 1, edge.dark, edge.bright));
+	});
+	var field_left = (form.login.x - 1) * 8;
+	var button_top = y + size.rows * cell + 8;
+	commands = commands.concat(button_commands([
+		{ x: field_left, y: button_top, text: options.form_ok, send: "^M" },
+		{ x: field_left + form.login.width * 8 - button_width, y: button_top, text: options.form_cancel, send: "^[" }
+	], button_width, 20));
+	if(form_has_checkbox()) {
+		var width = text_width(options.form_fast) + 4;
+		form.fast = { x: form.login.x + Math.floor((form.login.width - width) / 2), y: row + size.rows + Math.floor(18 / cell)
+			, width: width, attr: attr & 0x7f };
+		// Ctrl-R makes getstr() return, with what's been typed so far
+		if(options.mouse !== false)
+			commands.push(rip_lib.RIPMouseNumeric(0, (form.fast.x - 1) * 8, (form.fast.y - 1) * cell
+				, (form.fast.x - 1 + width) * 8 - 1, form.fast.y * cell - 1, /* invert: */true, /* clear: */false, 0, "^R"));
+	}
+	send_buttons(commands);
+
+	function show_text(col, at, str) {
+		console.gotoxy(col, at);
+		console.attributes = attr;
+		console.print(str);
+	}
+	var title = options.title ? cut_text(options.title, form.message.width) : "";
+	show_text(form.message.x + Math.floor((form.message.width - text_width(title)) / 2), row, title);
+	show_text(left + 3, form.login.y, options.form_login);
+	show_text(left + 3, form.password.y, options.form_password);
+	if(form.fast) {
+		show_text(form.fast.x, form.fast.y, "[ ] " + options.form_fast);
+		show_checkbox(form.fast);
+	}
+	blank_fields(form);
+	return true;
+}
+
+function blank_fields(form)
+{
+	[form.login, form.password].forEach(function(field) {
+		goto_field(field);
+		console.print(format("%*s", field.width, ""));
+	});
+	console.attributes = LIGHTGRAY;
+	console.gotoxy(1, form.below);
 }
 
 // The size of the terminal's font (its character cells) in pixels: 0 if it
@@ -320,6 +641,49 @@ function restore_palette()
 	palette_set = false;
 }
 
+// Change the font of a RIPscrip terminal to have the number of rows that the
+// "text_rows" option says, while the menu or login form is displayed
+function set_text_rows()
+{
+	var rows = parseInt(options.text_rows, 10) || 0;
+
+	if(org_rows || !rows || !console.can_move || !console.term_supports(USER_RIP) || console.screen_columns != 80)
+		return;
+	if(rows != 25 && rows != 43) {
+		log(LOG_WARNING, "matrix: invalid text_rows: " + options.text_rows);
+		options.text_rows = 0;
+		return;
+	}
+	// SyncTERM's status line takes one, of either font
+	if(console.screen_rows == 24 || console.screen_rows == 42)
+		rows--;
+	if(rows == console.screen_rows)
+		return;
+	org_rows = console.screen_rows;
+	write_text_rows(rows);
+}
+
+// 'keep': don't clear the screen, whose text is of the other font
+function restore_text_rows(keep)
+{
+	remove_buttons();
+	if(!org_rows)
+		return;
+	if(!keep)
+		console.clear(LIGHTGRAY, false);
+	write_text_rows(org_rows);
+	org_rows = 0;
+	if(keep)
+		console.gotoxy(1, console.screen_rows);
+}
+
+function write_text_rows(rows)
+{
+	console.gotoxy(1, 1);
+	console.screen_rows = rows;
+	console.write("!" + rip_window() + "\r\n\x1b[H");
+}
+
 // The caller's time to press a key is the shorter of the 2 inactivity limits:
 // the other one (no data received) has no message that can be read, so it's
 // put off until after that
@@ -359,6 +723,7 @@ Object.defineProperty(js.global, "matrix_idle_notice", { configurable: true, get
 	fade_out();
 	stop_music();
 	clear_screen();
+	restore_text_rows();
 	restore_palette();
 	console.putmsg(options.inactive);
 	return "";
@@ -390,6 +755,7 @@ function stop_music()
 var register_user = register_newuser;
 register_newuser = function()
 {
+	restore_text_rows();
 	restore_palette();
 	restore_inactivity();
 	stop_music();
@@ -401,7 +767,9 @@ register_newuser = function()
 
 function disconnect()
 {
-	restore_palette();	// (a terminal can keep its colors after the call)
+	// (a terminal can keep its font and colors after the call)
+	restore_text_rows(/* keep: */true);
+	restore_palette();
 	stop_music();
 	bbs.hangup();
 }
@@ -456,10 +824,9 @@ function picture_file(name, ext)
 function random_picture(pattern)
 {
 	var names = {};
-	var exts = /\.(bin|ans|msg|asc)$/i;
+	var exts = new RegExp("\\.(" + (console.term_supports(USER_RIP) ? "rip|" : "") + (console.sixel ? "sixel|" : "")
+		+ "bin|ans|msg|asc)$", "i");
 
-	if(console.sixel)
-		exts = /\.(sixel|bin|ans|msg|asc)$/i;
 	[system.mods_dir ? system.mods_dir + "text/menu/" : "", system.text_dir + "menu/"].forEach(function(dir) {
 		if(dir)
 			directory(dir + pattern + ".*").forEach(function(file) {
@@ -484,6 +851,28 @@ function load_sixel(path)
 	var start = data.search(/\x1bP[0-9;]*q/);
 	var end = data.indexOf("\x1b\\", start);
 	return start < 0 || end < 0 ? undefined : data.substring(start, end + 2);
+}
+
+// Returns the commands of a RIPscrip file, but those that set its text window:
+// the menu needs the whole screen
+function load_rip(path)
+{
+	var file = new File(path);
+
+	if(!file.open("rb"))
+		return undefined;
+	var data = file.read();
+	file.close();
+	data = data.replace(/\x1a[\s\S]*$/, "").replace(/\|w[0-9A-Z]{10}/gi, "");
+	return data.indexOf("!|") < 0 ? undefined : data;
+}
+
+// The RIPscrip command for a text window of the whole screen: 43 rows of an 8x8
+// font, or 25 of an 8x14 font
+function rip_window()
+{
+	return rip_lib.RIPWindowNumeric(0, 0, console.screen_columns - 1, console.screen_rows - 1
+		, /* wrap: */true, /* font: */console.screen_rows > 25 ? 0 : 2);
 }
 
 // The image's size in pixels, from its raster attributes: 0 if it has none
@@ -525,6 +914,11 @@ function find_background(name)
 
 	if(/[*?]/.test(name))
 		name = random_picture(name);
+	if(console.term_supports(USER_RIP) && (path = picture_file(name, "rip"))) {
+		if((result = load_rip(path)))
+			return { rip: result };
+		log(LOG_WARNING, "matrix: not a RIPscrip file: " + path);
+	}
 	if(console.sixel && (path = picture_file(name, "sixel"))) {
 		if((result = load_sixel(path))) {
 			if(sixel_fits(result))
@@ -571,7 +965,11 @@ function show_background(name, rows)
 		if(image_shown != name || image_dark != !!fading_in)
 			write_palette(dim(image_colors(background), fading_in ? 0 : 1));
 		console.write("\x1b_SyncTERM:P;Paste;B=" + background.saved.buffer + "\x1b\\");
-	} else if(background.sixel) {
+	} else if(background.rip)
+		// (erase what's there, as it may be displayed again)
+		console.write("!" + rip_window() + rip_lib.RIPViewportNumeric(0, 0, 639, 349) + rip_lib.RIPEraseGraphicsWindow()
+			+ "\r\n" + background.rip + "\r\n\x1b[H");
+	else if(background.sixel) {
 		var image = background.sixel;
 		if(fading_in)
 			image = image.replace(/#(\d+);2;\d+;\d+;\d+/g, "#$1;2;0;0;0");
@@ -920,6 +1318,7 @@ function show_menu()
 	placing_form = false;
 	// (not when returning from the login form)
 	fading_in = palette_set ? 0 : fade_time("fade_in");
+	set_text_rows();
 	clear_for(options.background);
 	set_palette(fading_in);
 	if(!palette_set)
@@ -928,9 +1327,15 @@ function show_menu()
 	// (a wildcard, e.g. "matrix*", is one of the matching files at random)
 	var file = options.menu && (/[*?]/.test(options.menu) || bbs.menu_exists(options.menu));
 	// (the box's top and bottom, the hint and the row that the cursor is left on)
-	show_header(file ? 0 : items.length + 3 + (options.hints && bar.usable() ? 1 : 0));
+	var buttons = !file && options.hotkeys && buttons_usable();
+	var grid = buttons && box_row() < 0 ? button_grid(1) : null;
+	show_header(file ? 0 : (grid ? grid.rows + 1 : items.length + 3) + (options.hints && (grid || bar.usable()) ? 1 : 0));
 	menu_box = null;
-	if(!file || !bbs.menu(options.menu, P_NOERROR | print_mode(), options)) {
+	if(buttons && !grid)
+		grid = button_grid(console.current_row + 1);
+	if(grid)
+		show_menu_buttons(grid);
+	else if(!file || !bbs.menu(options.menu, P_NOERROR | print_mode(), options)) {
 		// (each item has a space on each side, and the box a border and a space)
 		menu_box = { row: console.current_row + 1, width: items_width() + 6, height: items.length + 2 };
 		if(options.hints && bar.usable() && hint_row()) {
@@ -942,7 +1347,7 @@ function show_menu()
 		console.putmsg(menu_text(), print_mode());
 	}
 	console.putmsg(options.footer, print_mode());
-	if(!bar.usable())
+	if(!bar.usable() && !grid)
 		console.putmsg(options.command_prompt, P_SAVEATR);
 }
 
@@ -969,7 +1374,7 @@ function choose_item()
 		else
 			item = find_item(items, key.toUpperCase());
 	}
-	if(item && !bar.usable()) {	// end the command prompt's line
+	if(item && !bar.usable() && !(menu_box && menu_box.buttons)) {	// end the command prompt's line
 		if(!typed_name)
 			console.print(item.key);
 		console.newline();
@@ -996,6 +1401,8 @@ function create_bar()
 			typed_name = key;
 			return key;
 		}
+		if(menu_box && menu_box.buttons)
+			return button_key(key);
 		return handle.call(this, key);
 	};
 	return menubar;
@@ -1012,7 +1419,7 @@ function form_covers_menu(item)
 		|| (options.form_menu && bbs.menu_exists(options.form_menu)))
 		return null;
 	// (a long title, or corners, can make the menu's box wider than its items)
-	var menu_width = Math.max(menu_box.width, text_width(box_title()) + 10);
+	var menu_width = menu_box.buttons ? menu_box.width : Math.max(menu_box.width, text_width(box_title()) + 10);
 	var menu_left = indent(menu_width);
 	var menu_row = box_row();
 	placing_form = true;
@@ -1071,8 +1478,10 @@ function run_item(item)
 		fade_out();
 	if(!over_menu)
 		clear_for(form_only ? form_background() : undefined);
-	if(!form_only)
+	if(!form_only) {
+		restore_text_rows();
 		restore_palette();
+	}
 	if(item.menu)
 		bbs.menu(item.menu, P_NONE, options);
 	if(item.exec)
@@ -1095,6 +1504,7 @@ function run_item(item)
 
 function logged_in()
 {
+	restore_text_rows();
 	restore_palette();
 	restore_inactivity();
 	stop_music();
@@ -1152,13 +1562,16 @@ function form_usable()
 // The form's box, with the line below it and the row that the cursor is left on
 function form_rows()
 {
+	if(buttons_usable())
+		return Math.ceil(panel_size(box_row()).height / cell_height()) + 2;
 	return form_has_checkbox() ? 7 : 6;
 }
 
 // (not for a display file, which has one or not)
 function form_has_checkbox()
 {
-	return !!options.form_fast && text_width(options.form_fast) + 4 <= form_field_width();
+	return !!options.form_fast && text_width(options.form_fast) + 4
+		<= form_field_width() - (buttons_usable() ? Math.ceil(form_button_width() / 4) + 2 : 0);
 }
 
 function form_label_width()
@@ -1212,6 +1625,8 @@ function show_form(text)
 
 	console.clear_hotspots();	// (forgets the menu's items)
 	show_header(text === undefined ? 0 : form_rows());
+	if(text !== undefined && buttons_usable() && show_panel(form))
+		return form;
 	if(text === undefined)
 		bbs.menu(options.form_menu, P_NOERROR | print_mode(), options);
 	else
@@ -1260,7 +1675,7 @@ function toggle_checkbox(field)
 // getstr() returned because the checkbox was clicked
 function checkbox_clicked(form, status)
 {
-	return !!form.fast && !!(status & CON_REDRAW) && console.key_clicked;
+	return !!form.fast && !!(status & CON_REDRAW) && (console.key_clicked || !!form.buttons);
 }
 
 // The checkbox has been moved to: returns the field to go to next, "" to log
@@ -1278,7 +1693,7 @@ function choose_checkbox(form)
 				toggle_checkbox(form.fast);
 				break;
 			case "\x12":
-				if(console.key_clicked)
+				if(console.key_clicked || form.buttons)
 					toggle_checkbox(form.fast);
 				break;
 			case "\r":
@@ -1424,6 +1839,7 @@ function login_in_form(name, form, password)
 		else
 			goto_below(form, /* keep: */!!form_background());
 	}
+	remove_buttons();	// (a click would answer what's asked next)
 	var row = console.current_row;
 
 	bbs.replace_text("UnknownUser", "");
@@ -1486,12 +1902,16 @@ function change_form_hint(form, text)
 }
 
 // Editing a field may have cleared the rest of its line (an image, which may
-// be large, is only sent again when that's likely)
+// be large or slow to draw, is only sent again when that's likely)
 function redraw_form(form, text, message)
 {
 	var name = form_background();
 	var whole = false;	// the picture, so the hint was erased
-	if(erased || !(backgrounds[name] && backgrounds[name].sixel)) {
+	if(form.buttons && !erased) {
+		blank_fields(form);
+		return form;
+	}
+	if(erased || !(backgrounds[name] && (backgrounds[name].sixel || backgrounds[name].rip))) {
 		show_background(name, [form.login.y, form.password.y]);
 		whole = !!backgrounds[name] && !backgrounds[name].graphic;
 	}
@@ -1551,6 +1971,7 @@ function form_login(supplied_name)
 	erased = false;
 	if(!again)
 		fast_logon = false;
+	set_text_rows();
 	set_palette();
 	if(over_menu) {
 		erase_hint();
@@ -1576,6 +1997,7 @@ function form_login(supplied_name)
 	if(!form) {	// (e.g. too narrow a screen)
 		options.form = false;
 		clear_screen();
+		restore_text_rows();
 		restore_palette();
 		return login();
 	}
@@ -1606,6 +2028,7 @@ function form_login(supplied_name)
 		if(str.toUpperCase() == "NEW") {
 			fade_out();
 			clear_screen();
+			restore_text_rows();
 			restore_palette();
 			return newuser();
 		}
@@ -1750,5 +2173,5 @@ function main()
 		disconnect();
 }
 
-js.on_exit("restore_palette(); restore_inactivity(); stop_music();");	// (e.g. terminated by the sysop)
+js.on_exit("restore_text_rows(true); restore_palette(); restore_inactivity(); stop_music();");	// (e.g. terminated by the sysop)
 main();
