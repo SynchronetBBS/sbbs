@@ -1040,10 +1040,14 @@ function menu_loop()
 			cmd = bar.getkey(undefined, K_UPPER);
 		} else
 			cmd = console.getkey(K_UPPER);
+		// A long string command scrolls on the rest of the line, or on the next
+		// line when the prompt has left little room (e.g. on a 40-column screen)
+		if(cmd == ';' && console.screen_columns - console.current_column <= 20)
+			console.newline();
 		if(cmd > ' ')
 			console.print(cmd);
 		if(cmd == ';') {
-			cmd = console.getstr(100, K_LINEWRAP);
+			cmd = console.getstr(100);
 			if(cmd == '!')
 				cmd = last_str_cmd;
 			load({}, "str_cmds.js", cmd);

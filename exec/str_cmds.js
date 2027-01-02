@@ -881,7 +881,7 @@ function get_arg(str, parm, history)
 			write(parm);
 		else
 			write(format("%s: ", parm));
-		str=console.getstr(200, K_MSG | K_TRIM | K_LINEWRAP, history);
+		str=console.getstr(200, K_MSG | K_TRIM, history);
 	}
 	if(str) {
 		log(parm + ": " + str);
