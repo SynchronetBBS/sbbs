@@ -31,7 +31,7 @@ else
 	load("rip_lib.js");
 }
 
-var COPYRIGHT_YEAR = 2026;
+var COPYRIGHT_YEAR = 2027;
 
 
 // Note: These variables are declared with "var" instead of "const" to avoid
@@ -71,6 +71,7 @@ var ESC_MENU_LIST_TEXT_REPLACEMENTS = 11;
 var ESC_MENU_USER_SETTINGS = 12;
 var ESC_MENU_SPELL_CHECK = 13;
 var ESC_MENU_INSERT_MEME = 14;
+var ESC_MENU_UPLOAD_MESSAGE = 15;
 
 // Store the full path & filename of the Digital Distortion Message
 // Lister, since it will be used more than once.
@@ -173,24 +174,27 @@ function TextLine_isAQuoteLine()
 // For the TextLine class: Returns the number of attribute codes in the line
 function TextLine_numAttrs()
 {
-	return (Object.keys(this.attrs)).length;
+	var numAttrs = 0;
+	for (var textIdx in this.attrs)
+		++numAttrs;
+	return numAttrs;
 }
 // For the TextLine class: Returns whether or not the line has any attribute codes specified
 function TextLine_hasAttrs()
 {
-	return ((Object.keys(this.attrs)).length > 0);
+	for (var textIdx in this.attrs)
+		return true;
+	return false;
 }
 // For the TextLine class: Returns a sorted array of the keys (numeric line indexes) from the attrs object
 function TextLine_getSortedAttrKeysArray()
 {
-	var attrKeys = Object.keys(this.attrs);
-	if (attrKeys.length > 0)
-	{
+	var attrKeys = [];
+	// Ensure the values in the attrKeys array are numeric
+	for (var textIdx in this.attrs)
+		attrKeys.push(+textIdx);
+	if (attrKeys.length > 1)
 		attrKeys.sort(textLineAttrSortCompareFunc);
-		// Ensure the values in the attrKeys array are numeric
-		for (var keysIdx = 0; keysIdx < attrKeys.length; ++keysIdx)
-			attrKeys[keysIdx] = +(attrKeys[keysIdx]);
-	}
 	return attrKeys;
 }
 // Compare function for sorting TextLine attribute objects
@@ -218,6 +222,9 @@ function TextLine_screenLength()
 	//utf8_get_width(text)
 	// If the user's terminal is UTF-8 capable count the text as UTF-8
 	//var textMode = (gUserConsoleSupportsUTF8 ? P_UTF8 : P_NONE);
+	// For UTF-8 terminals, the text is Unicode
+	if (gUserConsoleSupportsUTF8)
+		return editTextScreenLen(this.text);
 	var textMode = (g_K_UTF8Exists && str_is_utf8(this.text) ? P_UTF8 : P_NONE);
 	return console.strlen(this.text, textMode);
 }
@@ -307,7 +314,7 @@ function TextLine_substr(pWithAttrs, pStart, pLen)
 	// Note: substrWithAttrCodes() is defined in dd_lightbar_menu.js
 	var theSubstr = "";
 	if (pWithAttrs)
-		theSubstr = substrWithAttrCodes(this.getText(pWithAttrs), startIdx, length);
+		theSubstr = editTextSubstrWithAttrs(this.getText(pWithAttrs), startIdx, length);
 	else
 		theSubstr = this.text.substr(startIdx, length);
 	return theSubstr;
@@ -400,7 +407,7 @@ function TextLine_insertIntoText(pIndex, pAdditionalText, pInsertMiddleShiftAttr
 	// Error checking
 	if (typeof(pIndex) !== "number" || pIndex >= this.text.length)
 		return;
-	if (typeof(pAdditionalText) !== "string" || console.strlen(pAdditionalText) == 0)
+	if (typeof(pAdditionalText) !== "string" || editTextScreenLen(pAdditionalText) == 0)
 		return;
 
 	var txtIdx = (pIndex < 0 ? 0 : pIndex);
@@ -471,10 +478,9 @@ function TextLine_trimFront(pNewStartIdx)
 		/*
 		// Adjust the indexes of any attribute codes this line might have: First delete any attributes
 		// before pNewStartIdx
-		var attrKeys = Object.keys(this.attrs);
-		for (var attrKeysIdx = 0; attrKeysIdx < attrKeys.length; ++attrKeysIdx)
+		for (var attrKey in this.attrs)
 		{
-			var textIdx = +(attrKeys[attrKeysIdx]);
+			var textIdx = +attrKey;
 			if (textIdx < pNewStartIdx)
 				delete this.attrs[textIdx];
 		}
@@ -766,7 +772,7 @@ function TextLine_getWord(pCharIndex)
 	retObj.startIdx = wordStartIdx;
 	retObj.endIndex = wordEndIdx;
 	retObj.word = this.text.substring(wordStartIdx, wordEndIdx+1);
-	retObj.plainWord = strip_ctrl(retObj.word);
+	retObj.plainWord = stripCtrlFromEditText(retObj.word);
 	return retObj;
 }
 // For the TextLine class: Removes a single character from the line.  Also adjust attribute code
@@ -1087,6 +1093,13 @@ function displayCommandList(pDisplayHeader, pPause, pCanCrossPost, pTxtReplacmen
                             pUserSettings, pSpellCheck, pCanChangeColor, pCanChangeSubject,
                             pClearScrFirst, pNumAdditionalLinesFromTop)
 {
+	if (EDITOR_STYLE == "RIP")
+	{
+		displayCommandList_RIPStyle(getCommandListHelpText(pCanCrossPost, pTxtReplacments, pUserSettings, pSpellCheck,
+		                                                   pCanChangeColor, pCanChangeSubject));
+		return;
+	}
+
 	var clearScrFirst = (typeof(pClearScrFirst) === "boolean" ? pClearScrFirst : true);
 	if (clearScrFirst)
 	{
@@ -1262,6 +1275,19 @@ function makeHotkeyAndDescObj(pHotkey, pDescription)
 		desc: pDescription
 	};
 }
+// Returns whether the user's terminal supports RIP graphics
+function slyEditTermSupportsRIP()
+{
+	return (typeof(USER_RIP) === "number" && Boolean(console.term_supports(USER_RIP)));
+}
+
+// Returns whether to use the RIP style: Whether the user's terminal supports RIP, and
+// the user has RIP enabled in their settings
+function slyEditUseRIP()
+{
+	return (gUserSettings.useRIPForRIPTerminal && slyEditTermSupportsRIP());
+}
+
 // Returns a string with a character repeated a given number of times
 //
 // Parameters:
@@ -1348,6 +1374,13 @@ function getProgramInfoText()
 function displayProgramInfoAndCommandList(pPause, pCanCrossPost, pTxtReplacments,
                                           pUserSettings, pSpellCheck, pCanChangeColor, pCanChangeSubject)
 {
+	if (EDITOR_STYLE == "RIP")
+	{
+		displayProgramInfoBox_RIPStyle();
+		displayCommandList(false, pPause, pCanCrossPost, pTxtReplacments, pUserSettings, pSpellCheck, pCanChangeColor, pCanChangeSubject);
+		return;
+	}
+
 	console.line_counter = 0;
 	console.clear("\x01n");
 
@@ -1416,6 +1449,13 @@ function displayProgramExitInfo(pClearScreen)
 //                    If not specified, defaults to normal attribute.
 function writeWithPause(pX, pY, pText, pPauseMS, pClearLineAttrib)
 {
+	// In RIP mode, messages are always in the status bar
+	if (EDITOR_STYLE == "RIP")
+	{
+		showRIPStatus(pText, pPauseMS);
+		return;
+	}
+
 	var clearLineAttrib = "\x01n";
 	if ((pClearLineAttrib != null) && (typeof(pClearLineAttrib) == "string"))
 		clearLineAttrib = pClearLineAttrib;
@@ -1473,6 +1513,8 @@ function promptYesNo(pQuestion, pDefaultYes, pBoxTitle, pIceRefreshForBothAnswer
          consoleGotoXY(originalCurpos);
       }
    }
+   else if (EDITOR_STYLE == "RIP")
+      userResponse = promptYesNo_RIPStyle(pQuestion, pDefaultYes, pBoxTitle);
 
    return userResponse;
 }
@@ -1647,7 +1689,8 @@ function ReadSlyEditConfigFile()
 	if (cfgFile.open("r"))
 	{
 		// Behavior settings
-		var behaviorSettings = cfgFile.iniGetObject("BEHAVIOR");
+		// (the last argument includes settings that are blank, such as taglinePrefix if no prefix is desired)
+		var behaviorSettings = cfgFile.iniGetObject("BEHAVIOR", false, true);
 		// Text strings
 		var stringsSettings = cfgFile.iniGetObject("STRINGS");
 		// Color settings
@@ -1670,11 +1713,11 @@ function ReadSlyEditConfigFile()
 					cfgObj[propName] = behaviorSettings[propName];
 			}
 			// Other settings:
-			if (behaviorSettings.hasOwnProperty("add3rdPartyStartupScript") && typeof(behaviorSettings.add3rdPartyStartupScript) === "string")
+			if (typeof(behaviorSettings.add3rdPartyStartupScript) === "string" && behaviorSettings.add3rdPartyStartupScript.length > 0)
 				cfgObj.thirdPartyLoadOnStart.push(behaviorSettings.add3rdPartyStartupScript);
-			if (behaviorSettings.hasOwnProperty("addJSOnStart") && typeof(behaviorSettings.addJSOnStart) === "string")
+			if (typeof(behaviorSettings.addJSOnStart) === "string" && behaviorSettings.addJSOnStart.length > 0)
 				cfgObj.runJSOnStart.push(behaviorSettings.addJSOnStart);
-			if (behaviorSettings.hasOwnProperty("addJSOnExit") && typeof(behaviorSettings.addJSOnExit) === "string")
+			if (typeof(behaviorSettings.addJSOnExit) === "string" && behaviorSettings.addJSOnExit.length > 0)
 				cfgObj.runJSOnExit.push(behaviorSettings.addJSOnExit);
 			if (behaviorSettings.hasOwnProperty("enableTextReplacements"))
 			{
@@ -1690,7 +1733,7 @@ function ReadSlyEditConfigFile()
 				if (cfgObj.textReplacementsUseRegex)
 					cfgObj.enableTextReplacements = true;
 			}
-			if (behaviorSettings.hasOwnProperty("tagLineFilename") && typeof(behaviorSettings.tagLineFilename) === "string")
+			if (typeof(behaviorSettings.tagLineFilename) === "string" && behaviorSettings.tagLineFilename.length > 0)
 				cfgObj.tagLineFilename = genFullPathCfgFilename(behaviorSettings.tagLineFilename, js.exec_dir);
 			if (behaviorSettings.hasOwnProperty("taglinePrefix") && typeof(behaviorSettings.taglinePrefix) === "string")
 				cfgObj.taglinePrefix = behaviorSettings.taglinePrefix;
@@ -1735,7 +1778,7 @@ function ReadSlyEditConfigFile()
 				}
 				else if (borderSettingType === "number")
 				{
-					if (behaviorSettings.memeDefaultBorder >= 1 && behaviorSettings.memeDefaultBorder < memeLib.BORDER_COUNT)
+					if (behaviorSettings.memeDefaultBorder >= 1 && behaviorSettings.memeDefaultBorder <= memeLib.BORDER_COUNT)
 						cfgObj.memeSettings.memeDefaultBorderIdx = behaviorSettings.memeDefaultBorder - 1;
 				}
 			}
@@ -1744,7 +1787,7 @@ function ReadSlyEditConfigFile()
 				var memeColorSettingType = typeof(behaviorSettings.memeDefaultColor);
 				if (memeColorSettingType  === "number")
 				{
-					if (behaviorSettings.memeMaxTextLen >= 1)
+					if (behaviorSettings.memeDefaultColor >= 1)
 						cfgObj.memeSettings.memeDefaultColorIdx = behaviorSettings.memeDefaultColor - 1;
 				}
 			}
@@ -2011,7 +2054,9 @@ function reAdjustTextLines(pTextLineArray, pStartIndex, pEndIndex, pEditWidth, p
 						retObj.addedSpaceAtSplitPoint = true;
 					}
 
-					var lastAttrKeys = Object.keys(lastAttrs);
+					var lastAttrKeys = [];
+					for (var lastAttrKey in lastAttrs)
+						lastAttrKeys.push(lastAttrKey);
 					if (lastAttrKeys.length > 0)
 					{
 						lastAttrKeys.sort(textLineAttrSortCompareFunc);
@@ -2401,7 +2446,7 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 			{
 				// substrWithAttrCodes() is defined in dd_lightbar_menu.js
 				var len = thisSectionPrefix.length - (charIdx+1);
-				thisSectionPrefix = substrWithAttrCodes(thisSectionPrefix, 0, charIdx+1) + ">" + substrWithAttrCodes(thisSectionPrefix, charIdx+1, len);
+				thisSectionPrefix = editTextSubstrWithAttrs(thisSectionPrefix, 0, charIdx+1) + ">" + editTextSubstrWithAttrs(thisSectionPrefix, charIdx+1, len);
 			}
 			if (!/ $/.test(thisSectionPrefix))
 				thisSectionPrefix += " ";
@@ -2412,7 +2457,7 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 			// contains some non-blank lines, then set the quote prefix to the passed-in/default prefix
 			var hasNonBlankLines = false;
 			for (var textLineIdx = msgSections[i].begLineIdx; textLineIdx <= msgSections[i].endLineIdx && !hasNonBlankLines; ++textLineIdx)
-				hasNonBlankLines = (console.strlen(pTextLines[textLineIdx].trim()) > 0);
+				hasNonBlankLines = (editTextScreenLen(pTextLines[textLineIdx].trim()) > 0);
 			if (hasNonBlankLines)
 				thisSectionPrefix = quotePrefix;
 		}
@@ -2462,8 +2507,8 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 						//sectionText += pTextLines[textLineIdx].substr(originalPrefix.length).trim() + " ";
 						// substrWithAttrCodes() is defined in dd_lightbar_menu.js
 						var len = pTextLines[textLineIdx].length - originalPrefix.length;
-						//sectionText += substrWithAttrCodes(pTextLines[textLineIdx], originalPrefix.length, len).trim() + " ";
-						var currentLineText = substrWithAttrCodes(pTextLines[textLineIdx], originalPrefix.length, len);
+						//sectionText += editTextSubstrWithAttrs(pTextLines[textLineIdx], originalPrefix.length, len).trim() + " ";
+						var currentLineText = editTextSubstrWithAttrs(pTextLines[textLineIdx], originalPrefix.length, len);
 						if (trimSpacesFromQuoteLines)
 							currentLineText = currentLineText.trim();
 						//sectionText += currentLineText + " ";
@@ -2478,7 +2523,7 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 						if (textLineIdx < msgSections[i].endLineIdx)
 						{
 							var nextLineTrimmed = pTextLines[textLineIdx+1].trim();
-							nextLineIsBlank = (console.strlen(nextLineTrimmed) == 0);
+							nextLineIsBlank = (editTextScreenLen(nextLineTrimmed) == 0);
 							if (!nextLineIsBlank)
 								nextLineIsOriginOrTearLine = msgLineIsTearLineOrOriginLine(nextLineTrimmed);
 						}
@@ -2486,7 +2531,7 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 						// length of the last line after wrapping), so that if that length is short, we might
 						// put a CRLF at the end to signify the end of the paragraph/section
 						var lineLastLength = 0;
-						var currentLineScreenLen = console.strlen(pTextLines[textLineIdx]);
+						var currentLineScreenLen = editTextScreenLen(pTextLines[textLineIdx]);
 						if (currentLineScreenLen < console.screen_columns - 1)
 							lineLastLength = currentLineScreenLen;
 						else
@@ -2494,13 +2539,13 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 							var currentLine = pTextLines[textLineIdx];
 							if (trimSpacesFromQuoteLines)
 								currentLine = currentLine.trim();
-							var paragraphLines = lfexpand(word_wrap(currentLine, console.screen_columns-1, null, true, textIsUTF8)).split("\r\n");
+							var paragraphLines = wrapEditText(currentLine, console.screen_columns-1, textIsUTF8).split("\r\n");
 							paragraphLines.pop(); // There will be an extra empty line at the end; remove it
 							if (paragraphLines.length > 0)
-								lineLastLength = console.strlen(paragraphLines[paragraphLines.length-1]);
+								lineLastLength = editTextScreenLen(paragraphLines[paragraphLines.length-1]);
 						}
 						// Put a CRLF at the end in certain conditions
-						var lineScreenLen = console.strlen(pTextLines[textLineIdx]);
+						var lineScreenLen = editTextScreenLen(pTextLines[textLineIdx]);
 						if (nextLineIsOriginOrTearLine || nextLineIsBlank)
 							sectionText += "\r\n";
 						// Append a CRLF if the line isn't blank and its length is less than 85% of the user's terminal width
@@ -2519,12 +2564,12 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 			// with the current prefix, then append the re-wrapped text lines to wrappedTextLines
 			sectionText = sectionText.replace(/ $/, "");
 			var textWrapLen = maxLineWidth - thisSectionPrefix.length;
-			var msgSectionLines = lfexpand(word_wrap(sectionText, textWrapLen, null, true, textIsUTF8)).split("\r\n");
+			var msgSectionLines = wrapEditText(sectionText, textWrapLen, textIsUTF8).split("\r\n");
 			msgSectionLines.pop(); // There will be an extra empty line at the end; remove it
 			for (var wrappedSectionIdx = 0; wrappedSectionIdx < msgSectionLines.length; ++wrappedSectionIdx)
 			{
 				// Prepend the text line with the section prefix only if the line isn't blank
-				if (console.strlen(msgSectionLines[wrappedSectionIdx]) > 0)
+				if (editTextScreenLen(msgSectionLines[wrappedSectionIdx]) > 0)
 					wrappedTextLines.push(thisSectionPrefix + msgSectionLines[wrappedSectionIdx]);
 				else
 					wrappedTextLines.push(msgSectionLines[wrappedSectionIdx]);
@@ -2536,15 +2581,15 @@ function wrapTextLinesForQuoting(pTextLines, pQuotePrefix, pIndentQuoteLines, pT
 			for (var textLineIdx = msgSections[i].begLineIdx; textLineIdx <= msgSections[i].endLineIdx; ++textLineIdx)
 			{
 				var textLine = pTextLines[textLineIdx].replace(/ $/, "");
-				var textWrapLen = console.strlen(textLine) - thisSectionPrefix.length;
+				var textWrapLen = editTextScreenLen(textLine) - thisSectionPrefix.length;
 				if (textWrapLen < 0)
 					textWrapLen = 0;
-				var lines = lfexpand(word_wrap(textLine, textWrapLen, null, true, textIsUTF8)).split("\r\n");
+				var lines = wrapEditText(textLine, textWrapLen, textIsUTF8).split("\r\n");
 				lines.pop(); // There will be an extra empty line at the end; remove it
 				for (var linesIdx = 0; linesIdx < lines.length; ++linesIdx)
 				{
 					// Prepend the text line with the section prefix only if the line isn't blank
-					if (console.strlen(lines[linesIdx]) > 0)
+					if (editTextScreenLen(lines[linesIdx]) > 0)
 						wrappedTextLines.push(thisSectionPrefix + lines[linesIdx]);
 					else
 						wrappedTextLines.push(lines[linesIdx]);
@@ -2666,9 +2711,7 @@ function findPatternedQuotePrefix(pStr)
 		if (GTIdx >= 0)
 		{
 			///*var */prefixMatches = pStr.substr(0, GTIdx+2).match(/^ *[\d\w\W]*> /i);
-			// substrWithAttrCodes() is defined in dd_lightbar_menu.js
-			var len = pStr.length - (GTIdx+2);
-			prefixMatches = substrWithAttrCodes(pStr, 0, GTIdx+2, len).match(/^ *[\d\w\W]*> /i);
+			prefixMatches = editTextSubstrWithAttrs(pStr, 0, GTIdx+2).match(/^ *[\d\w\W]*> /i);
 			if (Array.isArray(prefixMatches) && prefixMatches.length > 0)
 			{
 				if (pStr.indexOf(prefixMatches[0]) == 0) // >= 0
@@ -2695,6 +2738,22 @@ function stringIsEmptyOrOnlyWhitespace(pString)
 	return (pString.length == 0 || /^\s+$/.test(pString));
 }
 
+
+// Word-wraps text that's in the format of the message lines
+//
+// Parameters:
+//  pText: The text
+//  pWidth: The maximum length of the lines
+//  pIsUTF8: Whether the text has UTF-8 (only used if the user's terminal doesn't support
+//           UTF-8; otherwise, the text is Unicode)
+//
+// Return value: The wrapped text, with lines separated by CRLF
+function wrapEditText(pText, pWidth, pIsUTF8)
+{
+	return callWithEditText(pText, function(pText8Bit) {
+		return lfexpand(word_wrap(pText8Bit, pWidth, null, true, gUserConsoleSupportsUTF8 ? false : pIsUTF8));
+	});
+}
 
 // Gets information about a message area, given a message name.
 // This function First tries to read the values from the file
@@ -3244,6 +3303,8 @@ function populateTxtReplacements(pReplacementsObj, pRegex, pAllowColors)
 			if ((fileLine.substr(0, 1) == ";") || (fileLine.length == 0))
 				continue;
 
+			fileLine = fileTextToEditText(fileLine);
+
 			// Look for an equals sign, and if found, separate the line
 			// into the setting name (before the =) and the value (after the
 			// equals sign).
@@ -3273,7 +3334,7 @@ function populateTxtReplacements(pReplacementsObj, pRegex, pAllowColors)
 			}
 			else
 			{
-				substWord = strip_ctrl(substWord);
+				substWord = stripCtrlFromEditText(substWord);
 				for (var i = 0; (i < substWord.length) && substIsPrintable; ++i)
 					substIsPrintable = isPrintableChar(substWord.charAt(i));
 			}
@@ -3771,6 +3832,8 @@ function ReadUserSettingsFile(pSlyEdCfgObj)
 		autoSignRealNameOnlyFirst: true,
 		autoSignEmailsRealName: true,
 		ctrlQQuote: pSlyEdCfgObj.ctrlQQuote,
+		// Whether to use the RIP style when the user's terminal supports RIP
+		useRIPForRIPTerminal: true,
 		dictionaryFilenames: pSlyEdCfgObj.dictionaryFilenames
 	};
 
@@ -3795,7 +3858,8 @@ function ReadUserSettingsFile(pSlyEdCfgObj)
 		// The following are all boolean properties/settings:
 		var boolPropNames = ["enableTaglines", "promptSpellCheckOnSave", "wrapQuoteLines", "joinQuoteLinesWhenWrapping",
 		                     "useQuoteLineInitials", "indentQuoteLinesWithInitials", "trimSpacesFromQuoteLines",
-		                     "autoSignMessages", "autoSignRealNameOnlyFirst", "autoSignEmailsRealName", "ctrlQQuote"];
+		                     "autoSignMessages", "autoSignRealNameOnlyFirst", "autoSignEmailsRealName", "ctrlQQuote",
+		                     "useRIPForRIPTerminal"];
 		for (var i = 0; i < boolPropNames.length; ++i)
 		{
 			var propName = boolPropNames[i];
@@ -3853,7 +3917,8 @@ function WriteUserSettingsFile(pUserSettingsObj)
 		                                  "autoSignMessages",
 		                                  "autoSignRealNameOnlyFirst",
 		                                  "autoSignEmailsRealName",
-		                                  "ctrlQQuote"];
+		                                  "ctrlQQuote",
+		                                  "useRIPForRIPTerminal"];
 		for (var i = 0; i < behaviorBoolSettingNames.length; ++i)
 		{
 			if (pUserSettingsObj.hasOwnProperty(behaviorBoolSettingNames[i]))
@@ -4105,8 +4170,9 @@ function wordExists(pDict, pWord)
 function wordExists_MultipleDictionaries(pDicts, pWord)
 {
 	var foundWord = false;
+	var word = editTextToCP437(pWord); // For UTF-8 terminals
 	for (var i = 0; (i < pDicts.length) && !foundWord; ++i)
-		foundWord = wordExists(pDicts[i], pWord);
+		foundWord = wordExists(pDicts[i], word);
 	return foundWord;
 }
 
@@ -4323,7 +4389,7 @@ function shortenStrWithAttrCodes(pStr, pNewLength, pFromLeft)
 		return "";
 	if (typeof(pNewLength) != "number")
 		return pStr;
-	if (pNewLength >= console.strlen(pStr))
+	if (pNewLength >= editTextScreenLen(pStr))
 		return pStr;
 
 	var fromLeft = (typeof(pFromLeft) == "boolean" ? pFromLeft : true);
@@ -4336,7 +4402,7 @@ function shortenStrWithAttrCodes(pStr, pNewLength, pFromLeft)
 		while (lengthGood && (strIdx < pStr.length))
 		{
 			tmpStr = strCopy + pStr.charAt(strIdx++);
-			if (console.strlen(tmpStr) <= pNewLength)
+			if (editTextScreenLen(tmpStr) <= pNewLength)
 				strCopy = tmpStr;
 			else
 				lengthGood = false;
@@ -4348,7 +4414,7 @@ function shortenStrWithAttrCodes(pStr, pNewLength, pFromLeft)
 		while (lengthGood && (strIdx >= 0))
 		{
 			tmpStr = pStr.charAt(strIdx--) + strCopy;
-			if (console.strlen(tmpStr) <= pNewLength)
+			if (editTextScreenLen(tmpStr) <= pNewLength)
 				strCopy = tmpStr;
 			else
 				lengthGood = false;
@@ -4598,7 +4664,7 @@ function sepStringAndAttrCodes(pStr)
 	if (typeof(pStr) !== "string" || pStr.length == 0)
 		return retObj;
 
-	retObj.textWithoutAttrs = strip_ctrl(pStr);
+	retObj.textWithoutAttrs = stripCtrlFromEditText(pStr);
 	var attrRegex = /(\x01[krgybmcwhifn\-_01234567])+/ig;
 	var match = attrRegex.exec(pStr);
 	var prevMatchesLen = 0;
@@ -4682,6 +4748,21 @@ function printCharConsideringUTF8(pChar, pmode)
 		console.putbyte(ascii(pChar));
 }
 
+// Helper for printStrConsideringUTF8(): Prints text that doesn't have attribute codes
+//
+// Parameters:
+//  pText: The text to print
+//  pMode: The mode bits (will be checked to see if P_UTF8 is specified)
+function printCharsConsideringUTF8(pText, pMode)
+{
+	// Encode all of the text at once, since some characters (such as emojis) have 2
+	// elements in the string
+	var useUTF8 = Boolean(pMode & P_UTF8) || Boolean(pMode & P_AUTO_UTF8);
+	var text = (useUTF8 ? editTextToFileText(pText) : pText);
+	for (var i = 0; i < text.length; ++i)
+		console.putbyte(ascii(text[i]));
+}
+
 // Prints a string, taking into account printing with UTF8 (with the P_UTF8 mode bit),
 // as well as Synchronet attribute codes in the string.
 //
@@ -4691,26 +4772,270 @@ function printCharConsideringUTF8(pChar, pmode)
 function printStrConsideringUTF8(pStr, pmode)
 {
 	// Look for Synchronet attributes in the string.  For any part of the string
-	// that's not Synchronet attributes, use printCharConsideringUTF8() to print
-	// each character, and print the Synchronet attributes with console.print().
+	// that's not Synchronet attributes, print each character, and print the
+	// Synchronet attributes with console.print().
 	var theStr = pStr;
 	var attrMatch = theStr.match(/(\x01[krgybmcwhifn\-_01234567])+/i);
 	while (Array.isArray(attrMatch) && attrMatch.length > 0)
 	{
-		var stringPart = theStr.substr(0, attrMatch.index);
-		for (var i = 0; i < stringPart.length; ++i)
-			printCharConsideringUTF8(stringPart[i], pmode);
+		printCharsConsideringUTF8(theStr.substr(0, attrMatch.index), pmode);
 		console.print(attrMatch[0], pmode);
 		// Remove the (leading) part of the string that we've just printed
 		theStr = theStr.substr(attrMatch.index + attrMatch[0].length);
 		attrMatch = theStr.match(/(\x01[krgybmcwhifn\-_01234567])+/i);
 	}
 	// If there's still some text left in the string, print it.
-	if (theStr.length > 0)
+	printCharsConsideringUTF8(theStr, pmode);
+}
+
+///////////////////////////////////////////////////////////////////////////////////
+// Character set functions
+//
+// If the user's terminal supports UTF-8, the text of the message lines (gEditLines) is Unicode,
+// with one string element per character, so that the cursor, wrapping, etc. work by character.
+// Text from elsewhere needs to be converted when it's added to the message:
+// - Files & names from Synchronet have UTF-8 bytes (or CP437)
+// - console.getkey() and console.getstr() return CP437 characters
+// - Text made by other scripts (such as memes) is CP437
+// If the terminal doesn't support UTF-8, everything is CP437, and these functions don't
+// change the text.
+
+// Converts CP437 text (such as from console.getkey()) to the format of the message lines
+//
+// Parameters:
+//  pText: The CP437 text
+//
+// Return value: Unicode text if the user's terminal supports UTF-8; otherwise, the same text
+function cp437ToEditText(pText)
+{
+	if (!gUserConsoleSupportsUTF8 || typeof(pText) !== "string")
+		return pText;
+	return pText.replace(/[\x80-\xff]/g, function(pChar) {
+		return CP437CodeToUTF8Code(ascii(pChar));
+	});
+}
+
+// Returns whether text is valid UTF-8 and has any characters that aren't ASCII
+//
+// Parameters:
+//  pText: The text, where each character is a byte
+//
+// Return value: Boolean - Whether it has UTF-8 characters
+function hasUTF8Chars(pText)
+{
+	if (!/[\x80-\xff]/.test(pText) || /[^\x00-\xff]/.test(pText))
+		return false;
+	try
 	{
-		for (var i = 0; i < theStr.length; ++i)
-			printCharConsideringUTF8(theStr[i], pmode);
+		decodeURIComponent(escape(pText));
+		return true;
 	}
+	catch (err)
+	{
+		return false;
+	}
+}
+
+// Converts text from a file (or the name/subject from a drop file) to the format of the
+// message lines
+//
+// Parameters:
+//  pText: The text, which can be UTF-8 or CP437
+//  pIsCP437: Optional boolean - Whether the text is known to be CP437.  If this is not
+//            specified, the text is treated as CP437 if it isn't valid UTF-8.
+//
+// Return value: Unicode text if the user's terminal supports UTF-8; otherwise, the same text
+function fileTextToEditText(pText, pIsCP437)
+{
+	if (!gUserConsoleSupportsUTF8 || typeof(pText) !== "string")
+		return pText;
+	// Text that only has ASCII doesn't need to be converted, and text with characters above
+	// 255 has been converted already
+	if (!/[\x80-\xff]/.test(pText) || /[^\x00-\xff]/.test(pText))
+		return pText;
+	if (!pIsCP437 && hasUTF8Chars(pText))
+		return decodeURIComponent(escape(pText));
+	return cp437ToEditText(pText);
+}
+
+// Returns whether a file has CP437 text, for reading files with fileTextToEditText().  The whole
+// file needs to be checked, since a line with only a few CP437 characters could also be valid UTF-8.
+//
+// Parameters:
+//  pFilename: The full path & filename
+//
+// Return value: Boolean - True if the user's terminal supports UTF-8 and the file has characters
+//               that aren't ASCII or UTF-8
+function fileIsCP437(pFilename)
+{
+	if (!gUserConsoleSupportsUTF8)
+		return false;
+	var file = new File(pFilename);
+	if (!file.open("rb"))
+		return false;
+	var contents = file.read();
+	file.close();
+	return (typeof(contents) === "string" && /[\x80-\xff]/.test(contents) && !hasUTF8Chars(contents));
+}
+
+// Converts text in the format of the message lines to the format for saving it in a file,
+// message header, etc.
+//
+// Parameters:
+//  pText: The text
+//
+// Return value: UTF-8 (where each character is a byte) if the user's terminal supports
+//               UTF-8; otherwise, the same text
+function editTextToFileText(pText)
+{
+	if (!gUserConsoleSupportsUTF8 || !/[^\x00-\x7f]/.test(pText))
+		return pText;
+	// Half of a surrogate pair can't be encoded.  One could be left if the user deletes or
+	// inserts text in the middle of a character such as an emoji.
+	var text = pText.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, function(pMatch) {
+		return (pMatch.length === 2 ? pMatch : "?");
+	});
+	return unescape(encodeURIComponent(text));
+}
+
+// Converts a subject in the format of the message lines to the format for saving it.  This
+// shortens it if it's too long for Synchronet, which would otherwise do that by bytes and could
+// cut a UTF-8 character in half (then the subject wouldn't be valid UTF-8).
+//
+// Parameters:
+//  pSubject: The subject
+//
+// Return value: The subject (see editTextToFileText()), without spaces at the end
+function editTextToSubject(pSubject)
+{
+	var MAX_LEN = 70; // The maximum length of a subject in Synchronet, in bytes (LEN_TITLE)
+	var subject = pSubject.replace(/\s+$/, "");
+	while (editTextToFileText(subject).length > MAX_LEN)
+	{
+		// Characters such as emojis have 2 elements in the string; remove both
+		subject = subject.replace(/(?:[\ud800-\udbff][\udc00-\udfff]|[\s\S])$/, "");
+	}
+	return editTextToFileText(subject.replace(/\s+$/, ""));
+}
+
+// Converts text in the format of the message lines to CP437.  The result always has the same
+// length as the text.  Characters that aren't in CP437 are replaced with a similar one,
+// or a question mark.
+//
+// Parameters:
+//  pText: The text
+//
+// Return value: The CP437 text
+function editTextToCP437(pText)
+{
+	if (!gUserConsoleSupportsUTF8 || !/[^\x00-\x7f]/.test(pText))
+		return pText;
+	if (typeof(editTextToCP437.chars) === "undefined")
+	{
+		editTextToCP437.chars = { "\u2014": "-", "\u2015": "-", "\u2026": ".", "\u20ac": "E", "\xa0": " " };
+		for (var code = 128; code < 255; ++code)
+			editTextToCP437.chars[CP437CodeToUTF8Code(code)] = ascii(code);
+	}
+	var chars = editTextToCP437.chars;
+	return pText.replace(/[^\x00-\x7f]/g, function(pChar) {
+		// Characters above 65535 (such as emojis) have 2 elements in the string, which
+		// utf8_encode() can't encode separately
+		if (pChar >= "\ud800" && pChar <= "\udfff")
+			return (pChar < "\udc00" ? "?" : " ");
+		if (!chars.hasOwnProperty(pChar))
+		{
+			// See if Synchronet has a similar character (it uses an upside-down question
+			// mark, 168, if not)
+			var converted = utf8_decode(utf8_encode(pChar.charCodeAt(0)));
+			chars[pChar] = (converted.length === 1 && converted !== "\xa8" && converted >= " " ? converted : "?");
+		}
+		return chars[pChar];
+	});
+}
+
+// Returns the number of columns on the screen for text in the format of the message lines.
+// console.strlen() can't be used for Unicode text, since it only uses the lower 8 bits of each
+// character (so it would stop at a horizontal line character, 0x2500).
+//
+// Parameters:
+//  pText: The text, which may have attribute codes
+//
+// Return value: The number of columns
+function editTextScreenLen(pText)
+{
+	if (gUserConsoleSupportsUTF8 && /[^\x00-\x7f]/.test(pText))
+		return stripCtrlFromEditText(pText).length;
+	return console.strlen(pText);
+}
+
+// Removes control characters & attribute codes from text.  strip_ctrl() truncates characters
+// above 255 to 8 bits, so this doesn't pass those to it.
+//
+// Parameters:
+//  pText: The text
+//
+// Return value: The text without control characters
+function stripCtrlFromEditText(pText)
+{
+	if (!/[^\x00-\xff]/.test(pText))
+		return strip_ctrl(pText);
+	return pText.replace(/[\x00-\xff]+/g, function(pMatch) {
+		return strip_ctrl(pMatch);
+	});
+}
+
+// Gets part of a string in the format of the message lines, including the attribute codes
+// that apply to it
+//
+// Parameters:
+//  pText: The text, which may have attribute codes
+//  pStart: The index of the first character, not counting attribute codes
+//  pLen: The number of characters, not counting attribute codes
+//
+// Return value: The part of the string
+function editTextSubstrWithAttrs(pText, pStart, pLen)
+{
+	// Note: substrWithAttrCodes() is defined in dd_lightbar_menu.js.  It uses console.strlen().
+	if (!/[^\x00-\xff]/.test(pText))
+		return substrWithAttrCodes(pText, pStart, pLen);
+	var attrs = "";
+	var part = "";
+	var column = 0;
+	for (var i = 0; i < pText.length && column < pStart + pLen; ++i)
+	{
+		if (pText.charAt(i) === "\x01")
+		{
+			var attrCode = pText.substr(i++, 2);
+			if (column <= pStart && part.length === 0)
+				attrs += attrCode;
+			else
+				part += attrCode;
+		}
+		else if (column++ >= pStart)
+			part += pText.charAt(i);
+	}
+	return attrs + part;
+}
+
+// Calls a function that only supports 8-bit text, such as word_wrap() or lfexpand(), for text
+// that might have Unicode characters.  The function can wrap or shorten the text, or add ASCII
+// text to it, but the characters must stay in the same order.
+//
+// Parameters:
+//  pText: The text, in the format of the message lines
+//  pFunction: The function.  Its parameter is the text, with another 8-bit character in
+//             place of the ones that aren't ASCII.  It must return a string.
+//
+// Return value: The string from the function, with the original characters
+function callWithEditText(pText, pFunction)
+{
+	if (!gUserConsoleSupportsUTF8 || !/[^\x00-\x7f]/.test(pText))
+		return pFunction(pText);
+	var chars = pText.match(/[^\x00-\x7f]/g);
+	var charIdx = 0;
+	return pFunction(pText.replace(/[^\x00-\x7f]/g, "\xfe")).replace(/\xfe/g, function() {
+		return chars[charIdx++];
+	});
 }
 
 // Translatees ASCII character codes (numeric) 128-255 to UTF-8 character codes (numeric)
@@ -4845,10 +5170,25 @@ function CP437CodeToUTF8Code(pCP437Code)
 			break;
 		// https://www.w3.org/TR/xml-entity-names/025.html
 		case 169:
-			UTF8Code = 0x250E;
+			UTF8Code = 0x2310;
 			break;
 		case 170:
-			UTF8Code = 0x2513;
+			UTF8Code = 0xAC;
+			break;
+		case 171:
+			UTF8Code = 0xBD;
+			break;
+		case 172:
+			UTF8Code = 0xBC;
+			break;
+		case 173:
+			UTF8Code = 0xA1;
+			break;
+		case 174:
+			UTF8Code = 0xAB;
+			break;
+		case 175:
+			UTF8Code = 0xBB;
 			break;
 		case 176:
 			UTF8Code = 0x2591;
@@ -4863,7 +5203,7 @@ function CP437CodeToUTF8Code(pCP437Code)
 			UTF8Code = 0x2502;
 			break;
 		case 180:
-			UTF8Code = 0x2538;
+			UTF8Code = 0x2524;
 			break;
 		case 181:
 			UTF8Code = 0x2561;
@@ -4905,16 +5245,16 @@ function CP437CodeToUTF8Code(pCP437Code)
 			UTF8Code = 0x2534;
 			break;
 		case 194:
-			UTF8Code = 0x2530;
+			UTF8Code = 0x252C;
 			break;
 		case 195:
-			UTF8Code = 0x2520;
+			UTF8Code = 0x251C;
 			break;
 		case 196:
 			UTF8Code = 0x2500;
 			break;
 		case 197:
-			UTF8Code = 0x2542;
+			UTF8Code = 0x253C;
 			break;
 		case 198:
 			UTF8Code = 0x255E;
@@ -4998,7 +5338,7 @@ function CP437CodeToUTF8Code(pCP437Code)
 			UTF8Code = 0x3B1;
 			break;
 		case 225:
-			UTF8Code = 0x3B2;
+			UTF8Code = 0xDF;
 			break;
 		case 226:
 			UTF8Code = 0x393;
@@ -5073,7 +5413,7 @@ function CP437CodeToUTF8Code(pCP437Code)
 			UTF8Code = 0x2219;
 			break;
 		case 250:
-			UTF8Code = 0xFB;
+			UTF8Code = 0xB7;
 			break;
 		case 251:
 			UTF8Code = 0x221A;

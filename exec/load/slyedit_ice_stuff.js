@@ -381,6 +381,14 @@ function DisplayTextAreaBottomBorder_IceStyle(pLineNum, pUseQuotes, pEditLeft, p
 		DisplayTextAreaBottomBorder_IceStyle.quoteKeyCharXPos = lineTextNoAttrs.indexOf(textToSearch);
 		if (DisplayTextAreaBottomBorder_IceStyle.quoteKeyCharXPos > -1)
 			DisplayTextAreaBottomBorder_IceStyle.quoteKeyCharXPos += 2;
+		DisplayTextAreaBottomBorder_IceStyle.quoteKeyChar = quoteKeyChar;
+	}
+	// If the user has changed their quote hotkey, then put the new one in the border text
+	else if (DisplayTextAreaBottomBorder_IceStyle.quoteKeyChar !== quoteKeyChar)
+	{
+		DisplayTextAreaBottomBorder_IceStyle.border = DisplayTextAreaBottomBorder_IceStyle.border.replace(
+			"\x01w" + DisplayTextAreaBottomBorder_IceStyle.quoteKeyChar + "\x01h\x01b)", "\x01w" + quoteKeyChar + "\x01h\x01b)");
+		DisplayTextAreaBottomBorder_IceStyle.quoteKeyChar = quoteKeyChar;
 	}
 
 	var updateOnlyQuoteChar = (typeof(pUpdateOnlyQuoteKeyChar) === "boolean" ? pUpdateOnlyQuoteKeyChar : false);
@@ -504,10 +512,11 @@ function DrawQuoteWindowBottomBorder_IceStyle(pEditLeft, pEditRight)
 	// The border will use random bright/normal colors.  The colors
 	// should stay the same each time we draw it, so a "static"
 	// variable is used for the border text.  If that variable has
-	// not been defined yet, then build it.
-	if (typeof(DrawQuoteWindowBottomBorder_IceStyle.border) == "undefined")
+	// not been defined yet (or the user changed their quote hotkey), then build it.
+	const quoteHotkeyChar = gUserSettings.ctrlQQuote ? "Q" : "Y";
+	if (DrawQuoteWindowBottomBorder_IceStyle.quoteHotkeyChar !== quoteHotkeyChar)
 	{
-		const quoteHotkeyChar = gUserSettings.ctrlQQuote ? "Q" : "Y";
+		DrawQuoteWindowBottomBorder_IceStyle.quoteHotkeyChar = quoteHotkeyChar;
 		DrawQuoteWindowBottomBorder_IceStyle.border = randomTwoColorString(CP437_BOX_DRAWINGS_LOWER_LEFT_VSINGLE_HDOUBLE,
 		                                                                   gConfigSettings.iceColors.BorderColor1,
 		                                                                   gConfigSettings.iceColors.BorderColor2)
