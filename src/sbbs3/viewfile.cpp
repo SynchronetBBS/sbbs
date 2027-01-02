@@ -189,6 +189,7 @@ bool sbbs_t::viewfile(const char* inpath)
 		return false;
 	}
 	fview_t* fview = cfg.fview[i];
+	term->cond_newline(); // e.g. after the "[Next]" prompt: a viewer's output starts on its own line
 	if ((i = external(cmdstr(fview->cmd, path, path, NULL, fview->ex_mode), fview->ex_mode)) != 0) {
 		errormsg(WHERE, ERR_EXEC, cmdstr_output, i);    /* must have EX_SH to ^C */
 		return false;
